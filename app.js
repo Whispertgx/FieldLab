@@ -1,59 +1,103 @@
-const $=s=>document.querySelector(s),w=320,h=200,S=.68
-let f,pad,previousE
-const index=(x,y)=>(y+pad)*f.w+x+pad
+'use strict'
+const $=s=>document.querySelector(s)
 const canvas=$('#field'),ctx=canvas.getContext('2d'),g=$('#trace').getContext('2d')
-const layer=document.createElement('canvas')
-layer.width=w;layer.height=h
-const l=layer.getContext('2d'),img=l.createImageData(w,h)
-let src,probe,running=true,tool=0,historyEz=[],last=null,period
-function clearFields(){
-  f.reset();previousE.fill(0);historyEz=[]
-  period=Number($('#lambda').value)/S
-  $('#wave').textContent=$('#lambda').value+' mm'
+const layer=document.createElement('canvas'),l=layer.getContext('2d')
+const mm=()=>Number($('#mesh').value)
+const options=()=>({...layout,dx:mm(),pml:!$('#boundary').selectedIndex,
+  wavelength:Number($('#lambda').value),sigma:Number($('#sigma').value)})
+const guides=['波穿过窄缝后向两侧扩散。','移动探针，比较不同位置的振幅。','板内 εᵣ = 4，波长约为真空中的一半。','点击画布移动波源，或绘制反射面。','板厚 52 mm，εᵣ = 4。焦耳热功率密度随电导率和局部电场的平方变化。']
+let layout=Engine.preset(0),running=true,tool=0,last=null,displayed=0
+
+function background(){
+  if(location.protocol==='file:'||!window.Worker)return null
+  try{return new Worker('engine.js')}catch{return null}
 }
-function init(){
-  pad=$('#boundary').selectedIndex===0?16:0
-  f=new Field(w+2*pad,h+2*pad,S,pad)
-  previousE=new Float64Array(f.ez.length)
-  src=index(70,100);probe=index(245,100)
-  const scene=$('#scene').selectedIndex
-  for(let y=3;y<h-3;y++){
-    const d=Math.abs(y-100)
-    if(scene===0?d>12:scene===1&&Math.abs(d-28)>7) f.pec.fill(1,index(145,y),index(149,y))
-    if(scene===2||scene===4) f.eps.fill(4,index(145,y),index(197,y))
-  }
+let worker=background(),local=null,busy=false,generation=0,dirty=true
+let rebuild=true,moveProbe=false,pending=420,previous=0
+
+// Allow one frame in flight. Geometry edits invalidate old pixels, even
+// when their message arrives after the control has changed.
+function restart(){
+  generation++
+  rebuild=true
+  moveProbe=false
+  pending=0
+  dirty=true
+  $('#snapshot').disabled=true
+  describe()
+}
+function describe(){
+  const dx=mm(),{scene}=layout
+  const n=Number($('#lambda').value)/dx/([2,4].includes(scene)?2:1)
   $('#conductance').hidden=scene!==4
   $('#layer-mode').options[2].disabled=scene!==4
-  if(scene===4){
-    updateSlab()
-    probe=index(158,100)
+  if(scene!==4&&$('#layer-mode').selectedIndex===2)$('#layer-mode').selectedIndex=0
+  $('#boundary').options[0].textContent='PML · 外加 '+16/dx+' 层'
+  $('#wave').textContent=$('#lambda').value+' mm'
+  $('#engine').textContent=worker?'Web Worker':'主线程'
+  $('#grid-info').textContent=(320/dx)+' × '+(200/dx)+' 格　·　Δx '+dx+' mm　·　Δt '+(.68*dx/299.792458*1000).toFixed(3)+' ps'
+  $('#guide').textContent=guides[scene]
+  $('#resolution').textContent='每波长约 '+Number(n.toFixed(1))+' 格'+(n<10?'，建议加密网格':'')
+  $('#resolution').classList.toggle('warning',n<10)
+  const mode=$('#layer-mode').selectedIndex
+  const legend=$('#legend')
+  legend.className='scale layer-'+mode
+  legend.innerHTML=mode?'低 <i></i> 高　相对量':'− <i></i> +　相对场强'
+  canvas.setAttribute('aria-label',$('#layer-mode').value)
+}
+function sendFrame(steps){
+  const version=generation
+  const job={steps,view:$('#layer-mode').selectedIndex,arrows:$('#vectors').checked}
+  if(rebuild)job.config=options()
+  else if(moveProbe)job.probe=layout.probe
+  rebuild=moveProbe=dirty=false
+  const deliver=frame=>{
+    busy=false
+    if(version!==generation)return
+    draw(frame,job.view)
+    $('#snapshot').disabled=false
   }
-  clearFields()
-  $('#guide').textContent=['波穿过窄缝后向两侧扩散。','移动探针，比较明暗条纹处的振幅。','板内 εᵣ = 4，波长约为真空中的一半。','点击画布移动波源，或绘制反射面。','板厚 52 mm，εᵣ = 4。焦耳热功率密度随电导率和局部电场的平方变化。'][scene]
+  if(worker){
+    busy=true
+    worker.onmessage=e=>deliver(e.data)
+    worker.onerror=e=>{
+      e.preventDefault()
+      worker.terminate()
+      worker=null
+      busy=false
+      restart()
+      pending=steps
+      $('#engine').textContent='主线程 · 后台计算不可用'
+    }
+    worker.postMessage(job)
+  }else{
+    if(job.config)local=new Engine.Simulation(job.config)
+    if(job.probe)local.setProbe(job.probe)
+    local.advance(steps)
+    deliver(local.frame(job.view,job.arrows))
+  }
 }
-function updateSlab(){
-  f.setConductivity(pad+145,pad+3,pad+197,pad+h-3,Number($('#sigma').value))
+function animate(t){
+  if(!busy&&(dirty||pending||running&&t-previous>=30)){
+    const steps=pending||(dirty?0:3)
+    pending=0
+    previous=t
+    sendFrame(steps)
+  }
+  requestAnimationFrame(animate)
 }
-function advance(){
-  previousE.set(f.ez)
-  const t=f.n/period
-  f.step(src,Math.sin(2*Math.PI*t)*Math.min(1,t/2))
-  historyEz.push(f.ez[probe]);if(historyEz.length>240) historyEz.shift()
-}
-function drawFlow(){
-  const a={}
+
+function drawFlow(flow){
   ctx.save()
   ctx.lineWidth=2
   ctx.strokeStyle='#fff'
   ctx.shadowColor='#000'
   ctx.shadowBlur=3
-  for(let y=10;y<h;y+=20)for(let x=10;x<w;x+=20){
-    const i=index(x,y)
-    f.sample(i,previousE[i],a)
-    const power=Math.hypot(a.sx,a.sy)
+  for(const [x,y,sx,sy] of flow){
+    const power=Math.hypot(sx,sy)
     if(power<1e-10)continue
     const len=Math.min(28,5+15*Math.sqrt(power*1e6))
-    const u=a.sx/power,v=a.sy/power
+    const u=sx/power,v=sy/power
     const X=(x+.5)*3+len*u/2,Y=(y+.5)*3+len*v/2
     ctx.globalAlpha=Math.min(.94,Math.sqrt(power*2e7))
     ctx.beginPath()
@@ -64,103 +108,141 @@ function drawFlow(){
   }
   ctx.restore()
 }
-function draw(){
-  const a=img.data,view=$('#layer-mode').selectedIndex,sample={}
-  const arrows=$('#vectors').checked
-  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-    const i=index(x,y)
-    const v=f.ez[i],m=Math.min(1,Math.abs(v)*28)**0.66,j=(y*w+x)*4
-    if(view&&!f.pec[i]){
-      f.sample(i,previousE[i],sample)
-      const value=view===1?sample.energy/Field.eps0:sample.heat
-      const level=Math.min(1,Math.sqrt(value)*(view===1?28:90))**.66
-      a[j]=8+level*(view===1?96:247)
-      a[j+1]=19+level*(view===1?205:154)
-      a[j+2]=35+level*(view===1?171:66)
-      a[j+3]=255
-      continue
-    }
-    a[j]=f.pec[i]?194:8+(v>0?76:247)*m+(f.eps[i]>1?38:0)
-    a[j+1]=f.pec[i]?206:19+(v>0?211:127)*m
-    a[j+2]=f.pec[i]?221:35+(v>0?220:64)*m+(f.eps[i]>1?48:0)
-    a[j+3]=255
-  }
-  l.putImageData(img,0,0);ctx.drawImage(layer,0,0,960,600)
+function draw({pixels,w,h,flow,n,dt,trace,value,reading},view){
+  displayed=n
+  if(layer.width!==w||layer.height!==h){layer.width=w;layer.height=h}
+  l.putImageData(new ImageData(pixels,w,h),0,0)
+  ctx.drawImage(layer,0,0,960,600)
   ctx.strokeStyle='#ffffff18';ctx.lineWidth=1;ctx.beginPath()
   for(let i=0;i<960;i+=60){ctx.moveTo(i,0);ctx.lineTo(i,600);ctx.moveTo(0,i);ctx.lineTo(960,i)}
   ctx.stroke()
-  if(f.sigma){
+  if(layout.scene===4){
     ctx.strokeStyle='#cdb4ff';ctx.setLineDash([5,5])
-    ctx.strokeRect(145*3,9,52*3,(h-6)*3);ctx.setLineDash([])
+    ctx.strokeRect(145*3,9,52*3,(200-6)*3);ctx.setLineDash([])
   }
-  if(arrows)drawFlow()
-  for(const i of [src,probe]){
-    const x=(i%f.w-pad+.5)*3,y=(Math.floor(i/f.w)-pad+.5)*3
+  if(flow.length)drawFlow(flow)
+  for(const point of [layout.src,layout.probe]){
+    const [x,y]=point.map(v=>(Math.floor(v/mm())+.5)*mm()*3)
     ctx.beginPath();ctx.arc(x,y,10,0,Math.PI*2)
-    if(i===probe){ctx.moveTo(x-15,y);ctx.lineTo(x+15,y);ctx.moveTo(x,y-15);ctx.lineTo(x,y+15)}
+    if(point===layout.probe){ctx.moveTo(x-15,y);ctx.lineTo(x+15,y);ctx.moveTo(x,y-15);ctx.lineTo(x,y+15)}
     else {ctx.moveTo(x+3,y);ctx.arc(x,y,3,0,Math.PI*2)}
     ctx.strokeStyle='#071121';ctx.lineWidth=5;ctx.stroke();ctx.strokeStyle='white';ctx.lineWidth=2;ctx.stroke()
   }
-  const a0=f.sample(probe,previousE[probe])
-  $('#probe-values').textContent='探针 · 相对量　u '+(a0.energy/Field.eps0).toExponential(2)+'　Sx '+(a0.sx*Field.impedance).toExponential(2)+'　Sy '+(a0.sy*Field.impedance).toExponential(2)+'　焦耳热功率密度 '+a0.heat.toExponential(2)
-  const instant=Math.max(0,f.n-(view ? .5 : 0))
-  $('#time').textContent=f.n+' 步  /  '+(instant*S/299.792458).toFixed(3)+' ns'
-  $('#read').textContent=f.ez[probe].toFixed(4)
+  const {energy,sx,sy,heat}=reading
+  $('#probe-values').textContent='探针 · 相对量　u '+(energy/Field.eps0).toExponential(2)+'　Sx '+(sx*Field.impedance).toExponential(2)+'　Sy '+(sy*Field.impedance).toExponential(2)+'　焦耳热功率密度 '+heat.toExponential(2)
+  $('#time').textContent=n+' 步  /  '+(Math.max(0,n-(view ? .5 : 0))*dt).toFixed(3)+' ns'
+  $('#read').textContent=value.toFixed(4)
   g.clearRect(0,0,460,150);g.fillStyle='#2c3d52';g.fillRect(0,75,460,1)
-  const scale=65/Math.max(.001,...historyEz.map(Math.abs))
-  g.beginPath();historyEz.forEach((v,i)=>g.lineTo((240-historyEz.length+i)*460/240,75-v*scale))
+  const scale=65/Math.max(.001,...trace.map(Math.abs))
+  g.beginPath();trace.forEach((v,i)=>g.lineTo((240-trace.length+i)*460/240,75-v*scale))
   g.strokeStyle='#74ead7';g.lineWidth=3;g.stroke()
 }
 function toggle(on){running=on;$('#play').textContent=on?'Ⅱ 暂停':'▶ 运行'}
 $('#play').onclick=()=>toggle(!running)
-$('#once').onclick=()=>{toggle(false);advance();draw()}
-$('#boundary').onchange=$('#scene').onchange=$('#reset').onclick=()=>{init();draw()}
-$('#sigma').onchange=()=>{updateSlab();clearFields();draw()}
-$('#vectors').onchange=draw
-function changeLayer(){
-  const mode=$('#layer-mode').selectedIndex
-  const legend=$('#legend')
-  legend.className='scale layer-'+mode
-  legend.innerHTML=mode?'低 <i></i> 高　相对量':'− <i></i> +　相对场强'
-  $('#field').setAttribute('aria-label',$('#layer-mode').value)
-  draw()
+$('#once').onclick=()=>{toggle(false);pending++}
+$('#scene').onchange=$('#reset').onclick=()=>{
+  layout=Engine.preset($('#scene').selectedIndex)
+  restart()
 }
-$('#layer-mode').onchange=changeLayer
-$('#scene').addEventListener('change',()=>{
-  if(!f.sigma&&$('#layer-mode').selectedIndex===2)$('#layer-mode').selectedIndex=0
-  changeLayer()
-})
-$('#lambda').oninput=()=>{clearFields();draw()}
+$('#mesh').onchange=$('#boundary').onchange=$('#sigma').onchange=$('#lambda').oninput=restart
+$('#vectors').onchange=$('#layer-mode').onchange=()=>{describe();dirty=true;generation++;$('#snapshot').disabled=true}
 document.querySelectorAll('.tools button').forEach((b,i)=>b.onclick=()=>{
-  $('.active').classList.remove('active');b.classList.add('active');tool=i
+  $('.tools .active').classList.remove('active');b.classList.add('active');tool=i
 })
 function edit(ev){
-  const r=canvas.getBoundingClientRect(),x=Math.floor((ev.clientX-r.left)*w/r.width),y=Math.floor((ev.clientY-r.top)*h/r.height),i=index(x,y)
-  if(x<3||x>=w-3||y<3||y>=h-3)return
+  const r=canvas.getBoundingClientRect()
+  const x=Math.floor((ev.clientX-r.left)*320/r.width),y=Math.floor((ev.clientY-r.top)*200/r.height)
+  if(x<3||x>=317||y<3||y>=197)return
+  const {mask,src,probe}=layout
+  const same=([a,b],u,v)=>Math.floor(a/2)===Math.floor(u/2)&&Math.floor(b/2)===Math.floor(v/2)
   if(tool<2){
-    if(f.pec[i]||i===src||i===probe)return
-    if(tool===0){src=i;clearFields()}else{probe=i;historyEz=[]}
+    if(mask[y*320+x]||mask[(y-y%2)*320+x-x%2]||same(tool?src:probe,x,y))return
+    if(tool===0){layout.src=[x,y];restart()}
+    else {layout.probe=[x,y];moveProbe=dirty=true;generation++;$('#snapshot').disabled=true}
   }else{
     const [u,v]=last||[x,y],steps=Math.max(1,Math.abs(x-u),Math.abs(y-v))
     for(let k=0;k<=steps;k++){
       const cx=Math.round(u+(x-u)*k/steps),cy=Math.round(v+(y-v)*k/steps)
       for(let b=cy-2;b<=cy+2;b++)for(let a=cx-2;a<=cx+2;a++){
-        const j=index(a,b)
-        if(a>=3&&a<w-3&&b>=3&&b<h-3&&j!==src&&j!==probe)f.pec[j]=tool===2?1:0
+        if(a>=3&&a<317&&b>=3&&b<197&&!same(src,a,b)&&!same(probe,a,b))
+          mask[b*320+a]=tool===2?1:0
       }
     }
-    last=[x,y];clearFields()
+    last=[x,y];restart()
   }
-  draw()
 }
 canvas.onpointerdown=e=>{last=null;canvas.setPointerCapture(e.pointerId);edit(e)}
 canvas.onpointermove=e=>{if(canvas.hasPointerCapture(e.pointerId)&&tool>=2)edit(e)}
-init()
-for(let i=0;i<420;i++)advance()
-draw()
-let previous=0
-function frame(t){
-  if(running&&t-previous>=30){for(let i=0;i<3;i++)advance();draw();previous=t}
-  requestAnimationFrame(frame)
+describe()
+requestAnimationFrame(animate)
+
+// Independent jobs never modify the live simulation.
+async function scanInterface(eps){
+  const w=background()
+  if(!w)return Fresnel.scan(eps)
+  try{
+    return await new Promise((resolve,reject)=>{
+      w.onmessage=e=>resolve(e.data)
+      w.onerror=reject
+      w.postMessage({task:'fresnel',eps})
+    })
+  }catch{return Fresnel.scan(eps)}
+  finally{w.terminate()}
 }
-requestAnimationFrame(frame)
+let benchmarkWorker=null,benchmarkId=0,results=[]
+const bench=$('#benchmark'),download=$('#bench-csv'),progress=$('#progress')
+function endBench(){
+  benchmarkWorker?.terminate();benchmarkWorker=null
+  bench.textContent='开始测试'
+  download.disabled=results.length!==6
+}
+bench.onclick=async()=>{
+  const id=++benchmarkId
+  if(bench.dataset.active){
+    delete bench.dataset.active
+    progress.textContent='已停止'
+    endBench();return
+  }
+  bench.dataset.active='yes'
+  bench.textContent='停止测试'
+  results=[];download.disabled=true
+  $('#timings').replaceChildren()
+  benchmarkWorker=background()
+  if(running){toggle(false);syncState()}
+  try{
+    for(const dx of Engine.spacings)for(const pml of [false,true]){
+      progress.textContent='测试中 '+(results.length+1)+' / 6'
+      await new Promise(resolve=>setTimeout(resolve,30))
+      if(id!==benchmarkId)return
+      let row
+      if(benchmarkWorker){
+        row=await new Promise((resolve,reject)=>{
+          benchmarkWorker.onmessage=e=>resolve(e.data)
+          benchmarkWorker.onerror=e=>{
+            e.preventDefault()
+            if(id!==benchmarkId)return resolve(null)
+            benchmarkWorker.terminate()
+            benchmarkWorker=null
+            try{resolve(Engine.benchmark(dx,pml))}catch(error){reject(error)}
+          }
+          benchmarkWorker.postMessage({task:'benchmark',dx,pml})
+        })
+      }else row=Engine.benchmark(dx,pml)
+      if(id!==benchmarkId)return
+      results.push(row)
+      const tr=$('#timings').insertRow()
+      for(const v of [320/dx+' × '+200/dx,row.boundary,row.ms.toFixed(3),row.mcells.toFixed(1),row.msPerNs.toFixed(1)])
+        tr.insertCell().textContent=v
+    }
+    progress.textContent='已完成 · '+(benchmarkWorker?'Web Worker':'主线程')
+  }catch{progress.textContent='计算失败，请重新加载页面'}
+  finally{if(id===benchmarkId){delete bench.dataset.active;endBench()}}
+}
+download.onclick=()=>{
+  const lines=['dx_mm,boundary,total_width,total_height,steps_per_round,median_ms_per_step,Mcell_per_s,ms_per_ns,round1_ms_step,round2_ms_step,round3_ms_step,round4_ms_step,round5_ms_step']
+  for(const r of results)lines.push([r.dx,r.boundary,r.w,r.h,r.steps,r.ms,r.mcells,r.msPerNs,...r.times].join(','))
+  const link=document.createElement('a')
+  link.href=URL.createObjectURL(new Blob([lines.join('\n')+'\n'],{type:'text/csv'}))
+  link.download='fieldlab-benchmark.csv';link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+}
