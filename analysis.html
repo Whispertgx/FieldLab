@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>数据分析 · FieldLab</title>
+<link rel="stylesheet" href="style.css">
+<style>
+#desk{margin-bottom:48px}
+#desk .overview{display:grid;grid-template-columns:1.4fr 1fr;gap:18px}
+#desk .overview>*{min-width:0}
+#desk .report-tabs{display:flex;gap:6px;flex-wrap:wrap}
+#desk [aria-pressed=true]{background:var(--mint);border-color:var(--mint);color:#07171a}
+#desk .data-tools{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+#desk #bars{margin-top:22px;display:grid;gap:9px}
+#desk .bar-row{display:grid;grid-template-columns:54px minmax(30px,1fr) 96px;align-items:center;gap:12px;background:transparent;color:var(--text);padding:10px;width:100%;font:13px ui-monospace,monospace;border:1px solid transparent;border-radius:8px}
+#desk .bar-row:hover,#desk .bar-row[aria-current]{background:#6ae4dc0b;border-color:#67ddcf55}
+#desk .track{background:repeating-linear-gradient(90deg,#bbdaee12 0 1px,transparent 1px 25%),#829db610;height:18px;border-radius:3px}
+#desk .track i{display:block;height:100%;background:#478f9a;border-radius:3px}
+#desk .bar-row[aria-current] i{background:var(--mint)}
+#desk .bar-row span:last-child{text-align:right}
+#desk .detail{display:flex;flex-direction:column}
+#desk #headline{font:600 clamp(24px,3vw,36px)/1.4 ui-monospace,monospace;letter-spacing:-1.4px;color:var(--mint);margin:12px 0}
+#desk dl{margin:0}
+#desk dl>div{display:flex;justify-content:space-between;align-items:baseline;gap:12px;border-top:1px solid var(--line);padding:8px 0}
+#desk dt{font-size:13px;color:var(--muted)}
+#desk dd{margin:0;font:14px ui-monospace,monospace}
+#desk .subtext{font-size:13px;color:var(--muted);line-height:1.7;margin:8px 0 0}
+#desk #origin{overflow-wrap:anywhere;font:12px ui-monospace,monospace;color:var(--muted)}
+#desk #problem{color:var(--amber);margin:0}
+#desk #problem:empty{display:none}
+#desk.dropping{outline:2px dashed var(--mint);outline-offset:6px}
+#desk .table-wrap{margin-top:14px}
+#desk pre{overflow:auto;max-width:100%;padding:16px;line-height:1.8;background:#06101d;border-radius:10px;font-size:13px;color:#d6e6f4;margin:14px 0}
+#desk pre code{color:inherit;background:none;padding:0}
+#desk .panel{min-width:0}
+#desk .readout{margin-bottom:12px}
+#desk #origin,#desk #caption{line-height:1.7}
+#desk textarea{font:12px ui-monospace,monospace;display:block;width:100%;border-radius:8px;background:#07131f;color:var(--text);padding:12px;margin:12px 0;border:1px solid var(--line)}
+#desk summary{cursor:pointer;color:var(--mint);font-size:13px}
+@media(max-width:800px){#desk .overview{grid-template-columns:1fr}#desk .bar-row{gap:6px;padding-inline:4px;grid-template-columns:46px 1fr 84px;font-size:12px}}
+</style>
+</head>
+<body>
+<header class="topbar"><div class="shell">
+<a class="brand" href="index.html">FieldLab <small>v0.5</small></a>
+<nav class="tabs" aria-label="实验导航"><a href="index.html">场仿真</a><a href="modes.html">波导与谐振腔</a><a href="analysis.html" aria-current="page">数据分析</a></nav>
+</div></header>
+<main class="shell" id="desk">
+<div class="page-head"><div>
+<div class="eyebrow">PYTHON / ANALYSIS</div>
+<h1>数据分析</h1>
+<p>用 Python 分析探针波形，与浏览器重新计算的结果对照。</p>
+</div>
+<div class="actions">
+<button id="pick" class="primary">导入报告 JSON</button>
+<input aria-label="导入 JSON" hidden type="file" id="input" accept="application/json,.json">
+</div></div>
+<div class="stack">
+<div class="row">
+<div class="report-tabs"><button id="cavity">矩形腔测频</button><button id="fresnel">界面收敛</button></div>
+<div class="data-tools"><span id="origin" role="status"></span><button id="reset" hidden>恢复样例</button></div>
+</div>
+<p role="alert" id="problem"></p>
+<div class="overview">
+<section class="panel pad">
+<div class="row"><h2 id="metric"></h2><span class="mono muted" id="unit"></span></div>
+<p id="caption" class="subtext"></p>
+<div id="bars" aria-label="选择数据行"></div>
+<p class="subtext">点击条形查看对应数值。条长按本组最大绝对误差缩放。</p>
+</section>
+<section class="panel pad detail" aria-live="polite">
+<div class="eyebrow" id="item"></div><div id="headline"></div>
+<dl id="facts"></dl>
+</section>
+</div>
+<section class="panel pad">
+<h2>数值对照</h2>
+<p class="subtext" id="method"></p>
+<div class="table-wrap" role="region" aria-label="Python 和浏览器数据对照" tabindex="0"><table><thead></thead><tbody></tbody></table></div>
+<p class="subtext" id="meaning"></p>
+</section>
+<section class="panel pad">
+<div class="row"><h2>复现这两份报告</h2><button id="copy">复制命令</button></div>
+<p class="subtext">在项目目录运行，需 Python 3.10+ 和 Node.js 22+。下方命令适用于 macOS / Linux。</p>
+<pre><code id="command">python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+node examples.js samples
+python analysis.py samples/cavity.csv samples/fresnel.csv --out reports --svg</code></pre>
+<p class="subtext">样例命令会保留已有波形，同名报告会更新。已有波形时可跳过样例生成，改用一个或两个从实验室导出的 CSV 路径。将 reports/cavity.json 或 reports/fresnel.json 拖至本页即可查看。数据仅在本机读取，刷新后恢复样例。</p>
+<details><summary>也可以粘贴 Python 报告</summary>
+<textarea id="paste" rows="4" aria-label="报告 JSON" placeholder="粘贴完整 JSON 文本"></textarea><button id="parse">读取报告</button>
+</details>
+</section>
+</div>
+</main>
+<script src="solver.js"></script>
+<script src="experiments/modes.js"></script>
+<script src="experiments/fresnel.js"></script>
+<script>
+// Python analysis.py outputs from node examples.js with eps_r = 4.
+const samples = {
+  "cavity": {
+    "kind": "cavity",
+    "rows": [
+      {
+        "mode": "11",
+        "theory_ghz": 5.629776454772836,
+        "measured_ghz": 5.629411933193852,
+        "error_percent": -0.006474885493445992,
+        "fit_rmse": 1.0602292349489361e-08
+      },
+      {
+        "mode": "21",
+        "theory_ghz": 7.807095260416666,
+        "measured_ghz": 7.806425722930593,
+        "error_percent": -0.008576012764549557,
+        "fit_rmse": 2.082771430311027e-08
+      },
+      {
+        "mode": "12",
+        "theory_ghz": 9.875281173128826,
+        "measured_ghz": 9.868968311035662,
+        "error_percent": -0.0639258972224721,
+        "fit_rmse": 3.0437001149455443e-07
+      },
+      {
+        "mode": "22",
+        "theory_ghz": 11.259552909545672,
+        "measured_ghz": 11.256632428861266,
+        "error_percent": -0.025937803284614702,
+        "fit_rmse": 6.7890798147718e-10
+      }
+    ]
+  },
+  "fresnel": {
+    "kind": "fresnel",
+    "rows": [
+      {
+        "ppw": 16,
+        "eps_r": 4.0,
+        "r": -0.304665697587838,
+        "ri": -6.308078591851808e-05,
+        "t": 0.6950661338311437,
+        "ti": -0.00034791290259318045,
+        "R": 0.09282119126586953,
+        "T": 0.9662341028847223,
+        "error": 0.028667705147464317,
+        "order": null
+      },
+      {
+        "ppw": 32,
+        "eps_r": 4.0,
+        "r": -0.3267425669614961,
+        "ri": 5.711346617509211e-14,
+        "t": 0.6732574330336603,
+        "ti": -1.0599626237868311e-12,
+        "R": 0.10676070506458778,
+        "T": 0.9065511422701471,
+        "error": 0.006590766371837198,
+        "order": 2.1209082851874745
+      },
+      {
+        "ppw": 64,
+        "eps_r": 4.0,
+        "r": -0.3317168361628937,
+        "ri": -4.3275861616607743e-16,
+        "t": 0.6682831638371065,
+        "ti": -8.797215560031756e-17,
+        "R": 0.11003605939392007,
+        "T": 0.8932047741362659,
+        "error": 0.0016164971704396014,
+        "order": 2.027575248890879
+      },
+      {
+        "ppw": 128,
+        "eps_r": 4.0,
+        "r": -0.3329311090512475,
+        "ri": 2.3835413830727604e-16,
+        "t": 0.6670688909487522,
+        "ti": 2.0664206504890803e-16,
+        "R": 0.11084312337409366,
+        "T": 0.8899618105431966,
+        "error": 0.00040222428208580574,
+        "order": 2.0067988979454103
+      }
+    ]
+  }
+}
+const $ = selector => document.querySelector(selector)
+const reports = {...samples}
+const names = {}
+const modeIDs = ['11','21','12','22']
+const grids = [16,32,64,128]
+let selected = 'cavity'
+function validate(report) {
+  const {kind,rows} = report || {}
+  if (!['cavity','fresnel'].includes(kind) || !Array.isArray(rows) || rows.length !== 4) return false
+  return rows.every((r,i) => {
+    if (!r || typeof r !== 'object') return false
+    const finite = fields => fields.every(key => Number.isFinite(r[key]))
+    if (kind === 'cavity') {
+      return r.mode === modeIDs[i] && finite(['measured_ghz','theory_ghz','fit_rmse','error_percent']) &&
+        r.fit_rmse >= 0 && r.measured_ghz > 0 && r.theory_ghz > 0
+    }
+    return r.ppw === grids[i] && r.eps_r === rows[0].eps_r && r.eps_r >= 1 && r.eps_r <= 9 &&
+      finite(['eps_r','r','ri','t','ti','R','T','error']) && r.error >= 0 &&
+      (r.order === null || (i > 0 && Number.isFinite(r.order)))
+  })
+}
+function tick(mode) {return '(' + mode.split('').join(',') + ')'}
+function sci(value) {return value === 0 ? '0' : value.toExponential(3)}
+function order(row) {return row.order === null ? '—' : row.order.toFixed(4)}
+function node(tag,value) {
+  const el = document.createElement(tag)
+  if (value !== undefined) el.textContent = value
+  return el
+}
+function detail(i) {
+  const cavity = selected === 'cavity'
+  const r = reports[selected].rows[i]
+  Array.from($('#bars').children).forEach((b,k) => {
+    if(i === k) b.setAttribute('aria-current','true')
+    else b.removeAttribute('aria-current')
+  })
+  $('#item').textContent = cavity ? 'MODE  /  '+tick(r.mode) : 'GRID  /  '+r.ppw+' 格每波长'
+  $('#headline').textContent = cavity ? r.measured_ghz.toFixed(6)+' GHz' : 'Re r = '+r.r.toFixed(6)
+  const stats = cavity ? [
+    ['理论频率',r.theory_ghz.toFixed(6)+' GHz'],
+    ['相对偏差',r.error_percent.toFixed(5)+'%'],
+    ['拟合 RMSE',sci(r.fit_rmse)]
+  ] : [
+    ['Im r',sci(r.ri)],
+    ['Re t',r.t.toFixed(6)],
+    ['R + T',(r.R+r.T).toFixed(6)],
+    ['观测阶',order(r)]
+  ]
+  $('#facts').replaceChildren(...stats.map(([key,value])=>{
+    const line=node('div')
+    line.append(node('dt',key),node('dd',value))
+    return line
+  }))
+}
+function show(kind) {
+  selected = kind
+  const {rows} = reports[kind], cavity = kind === 'cavity'
+  const eps = rows[0].eps_r
+  const js = cavity ? rows.map(r=>Modes.cavity(Number(r.mode[0]),Number(r.mode[1]))) : Fresnel.scan(eps)
+  for(const id of ['cavity','fresnel']) $('#'+id).setAttribute('aria-pressed',String(kind===id))
+  $('#origin').textContent = names[kind] ? '本机 · '+names[kind] : '内置样例 · '+kind+'.json'
+  $('#reset').hidden = !names[kind]
+  $('#problem').textContent = ''
+  $('#metric').textContent = cavity ? '频率相对偏差 · 绝对值' : '反射系数绝对误差'
+  $('#unit').textContent = cavity ? '48 × 32 mm' : 'εᵣ = '+eps
+  $('#caption').textContent = cavity ? '对照理想导体矩形腔的解析频率。' : '比较四档网格的复反射系数与 Fresnel 理论值。'
+  const errors = rows.map(r=>cavity?Math.abs(r.error_percent):r.error)
+  const max = Math.max(...errors)
+  $('#bars').replaceChildren(...rows.map((r,i)=>{
+    const b=node('button'),track=node('span'),fill=node('i')
+    b.className='bar-row'
+    track.className='track'
+    fill.style.width=(max ? errors[i]/max*100 : 0)+'%'
+    track.append(fill)
+    b.append(node('span',cavity?tick(r.mode):r.ppw+' 格'),track,node('span',cavity?errors[i].toFixed(5)+'%':sci(errors[i])))
+    b.onclick=()=>detail(i)
+    return b
+  }))
+  detail(cavity ? errors.indexOf(max) : 3)
+  $('#method').textContent = cavity ? 'Python 先用 Hann 窗 FFT 定位频率，再做正弦拟合。浏览器重跑标准腔模，按上升过零点测频。' :
+    'Python 和浏览器分别在中心频率提取复相量，按 Yee 色散关系校正探针相位。浏览器重跑同一介电常数的标准算例。'
+  $('#meaning').textContent = cavity ? '差值为两种频率估计之差的绝对值。拟合残差按各通道峰值归一化。' :
+    '差值为两组复反射系数之差的模。R、T 使用连续阻抗估算。误差为零或没有更粗的网格时，观测阶不定义。'
+  const headers=cavity?['模式','理论 GHz','Python GHz','浏览器 GHz','差值 GHz','偏差 %']:['格 / λ₀','Python Re r','浏览器 Re r','差值 |Δr|','Re t','R','T','观测阶']
+  const title=node('tr')
+  title.append(...headers.map(v=>node('th',v)))
+  $('thead').replaceChildren(title)
+  $('tbody').replaceChildren(...rows.map((r,i)=>{
+    const b=js[i],tr=node('tr')
+    const cells=cavity ?
+      [tick(r.mode),r.theory_ghz.toFixed(6),r.measured_ghz.toFixed(6),b.measured.toFixed(6),sci(Math.abs(r.measured_ghz-b.measured)),r.error_percent.toFixed(5)] :
+      [r.ppw,r.r.toFixed(6),b.r.toFixed(6),sci(Math.hypot(r.r-b.r,r.ri-b.ri)),r.t.toFixed(6),r.R.toFixed(6),r.T.toFixed(6),order(r)]
+    tr.append(...cells.map(v=>node('td',v)))
+    return tr
+  }))
+}
+function loadReport(text,name) {
+  try {
+    const data=JSON.parse(text)
+    if(!validate(data)) throw Error()
+    reports[data.kind]=data
+    names[data.kind]=name
+    show(data.kind)
+  } catch {
+    $('#problem').textContent='无法读取。请选择 analysis.py 生成的完整 cavity.json 或 fresnel.json，原始波形 CSV 请先在本机分析。'
+  }
+}
+async function openFile(file) {
+  if(!file) return
+  if(file.size>1024*1024) {$('#problem').textContent='文件超过 1 MiB，请选择 JSON 汇总报告。';return}
+  try { loadReport(await file.text(),file.name) }
+  catch { $('#problem').textContent='读取文件失败，请重新选择。' }
+}
+$('#pick').onclick=()=>$('#input').click()
+$('#input').onchange=e=>{openFile(e.target.files[0]);e.target.value=''}
+$('#parse').onclick=()=>{loadReport($('#paste').value,'粘贴的报告');$('#desk').scrollIntoView({block:'start'})}
+document.ondragover=e=>{e.preventDefault();$('#desk').classList.add('dropping')}
+document.ondragleave=e=>{if(!e.relatedTarget)$('#desk').classList.remove('dropping')}
+document.ondrop=e=>{
+  e.preventDefault()
+  $('#desk').classList.remove('dropping')
+  if(e.dataTransfer.files.length!==1){$('#problem').textContent='请每次拖入一份 JSON 报告。';return}
+  openFile(e.dataTransfer.files[0])
+}
+$('#reset').onclick=()=>{delete names[selected];reports[selected]=samples[selected];show(selected)}
+$('#cavity').onclick=()=>show('cavity')
+$('#fresnel').onclick=()=>show('fresnel')
+$('#copy').onclick=async()=>{
+  try {await navigator.clipboard.writeText($('#command').textContent);$('#copy').textContent='已复制'}
+  catch {getSelection().selectAllChildren($('#command'));$('#copy').textContent='已选中，请手动复制'}
+  setTimeout(()=>$('#copy').textContent='复制命令',2500)
+}
+show('cavity')
+</script></body></html>
