@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>材料损耗 · FieldLab</title>
+<link rel="stylesheet" href="style.css">
+<style>
+#material{display:flex;align-items:center;flex-wrap:wrap;gap:12px 28px;border-block:1px solid var(--line);padding:16px 0}
+#material label{display:flex;gap:10px;align-items:center;color:var(--muted)}
+#material select{width:110px}
+#material button{margin-left:auto}
+.profile{display:grid;grid-template-columns:minmax(0,1fr) 296px;gap:32px;margin:24px 0}
+.profile figure{min-width:0}
+#plot{width:100%;height:320px;cursor:crosshair;touch-action:pan-y}
+.key{display:flex;flex-wrap:wrap;gap:6px 20px;color:var(--muted);font-size:13px}
+.key span:before{content:'';display:inline-block;width:17px;border-top:2px solid var(--mint);margin:0 7px 4px 0}
+.key span:nth-child(2):before{border-color:var(--amber)}
+.key span:nth-child(3):before{border-color:#aeafc5;border-top-style:dashed}
+#depth{width:calc(100% - 48px);margin:10px 16px 4px 32px}
+aside{border-left:1px solid var(--line);padding-left:24px}
+dl{margin:12px 0}
+dl div{display:flex;align-items:baseline;justify-content:space-between;gap:6px;margin:9px 0}
+dd{font:14px var(--mono);margin:0}
+dt{font-size:13px;color:var(--muted)}
+#delta{color:var(--mint);font:600 26px var(--mono)}
+hr{border:0;border-top:1px solid var(--line);margin:18px 0}
+#balance{border-block:1px solid var(--line);padding:16px 0;margin-bottom:16px}
+#balance .row{margin-bottom:10px}
+#balance p{margin-top:10px}
+details{margin-top:14px;color:var(--muted)}
+summary{color:var(--text);cursor:pointer}
+details p{max-width:80ch;margin-top:10px}
+@media(max-width:880px){.profile{grid-template-columns:1fr;gap:10px}aside{border:none;padding:0;display:grid;grid-template-columns:1fr 1fr;gap:22px}aside hr{display:none}#material button{margin-left:0}}
+@media(max-width:610px){aside{display:block}aside hr{display:block}#material{display:grid;grid-template-columns:1fr 1fr;gap:14px}#material label{display:grid;gap:5px}#material select{width:100%}#material button{align-self:end}#plot{height:255px}.key{gap:6px 10px;font-size:12px}}
+</style>
+</head>
+<body>
+<header class="topbar"><div class="shell">
+<a class="brand" href="index.html">FieldLab <small>v0.6</small></a>
+<nav class="tabs" aria-label="实验室导航"><a href="index.html">场仿真</a><a href="modes.html">波导与谐振腔</a><a href="loss.html" aria-current="page">材料损耗</a><a href="analysis.html">数据分析</a></nav>
+</div></header>
+<main class="shell">
+<div class="page-head"><div>
+<h1>材料损耗</h1>
+<p>平面波在均匀介质中沿 x 方向传播。电场振幅降到初值的 1/e 时，传播距离就是趋肤深度 δ。</p>
+</div><button id="download">导出剖面 CSV</button></div>
+<form id="material">
+<label>频率<select id="ghz"><option value="3">3 GHz</option><option selected value="6">6 GHz</option><option value="10">10 GHz</option></select></label>
+<label>相对介电常数<select id="eps"><option>1</option><option>2.25</option><option selected>4</option><option>9</option></select></label>
+<label>电导率<select id="conductivity"><option value="0">0 S/m</option><option value=".1">0.1 S/m</option><option value=".5">0.5 S/m</option><option selected value="1">1 S/m</option><option value="2">2 S/m</option><option value="5">5 S/m</option></select></label>
+<button type="reset">恢复默认</button>
+</form>
+<div class="profile">
+<figure>
+<div class="row"><h2>随深度的衰减</h2><span class="key"><span>电场振幅</span><span>平均能流</span><span>理论振幅</span></span></div>
+<canvas id="plot" aria-label="电场、能流和理论振幅随深度的变化，数值见深度探针"></canvas>
+<input type="range" id="depth" aria-label="深度探针" min="0" max="136" value="31">
+<figcaption>各曲线以首个测点为 1。点击曲线区域或拖动滑块读取该处的周期平均值。</figcaption>
+</figure>
+<aside>
+<section>
+<div class="row"><h3>趋肤深度</h3><output id="delta"></output></div>
+<dl><div><dt>理论值</dt><dd id="theory"></dd></div>
+<div><dt>相对偏差</dt><dd id="bias"></dd></div></dl>
+<p class="note" id="remark" role="status"></p>
+</section>
+<hr>
+<section>
+<div class="row"><h3>深度探针</h3><output id="x"></output></div>
+<dl>
+<div><dt>相对振幅</dt><dd id="amplitude"></dd></div>
+<div><dt>能流 Sₓ</dt><dd id="flux"></dd></div>
+<div><dt>能量密度 u</dt><dd id="energy"></dd></div>
+<div><dt>焦耳热功率密度</dt><dd id="heat"></dd></div>
+</dl>
+</section>
+</aside>
+</div>
+<section id="balance">
+<div class="row"><h2>功率平衡</h2><span class="mono muted" id="length"></span></div>
+<div class="table-wrap"><table>
+<thead><tr><th>流入 (mW/m²)</th><th>流出 (mW/m²)</th><th>积分耗散 (mW/m²)</th><th>相对残差</th></tr></thead>
+<tbody><tr><td id="start"></td><td id="end"></td><td id="sum"></td><td id="residual"></td></tr></tbody>
+</table></div>
+<p class="note">相对残差 =（流入 − 流出 − 积分耗散）/ 流入。耗散由焦耳热功率密度沿整段剖面积分得到。</p>
+</section>
+<details><summary>计算方法与单位</summary>
+<p>本页单独求解均匀、无色散、非磁性材料中的平面波。线源峰值为 1 V/m，首个测点距源一格。每个真空波长划分 136 格，计算 10 个周期，取最后 4 个周期。显示的深度从首个测点开始计量。</p>
+<p>由基频相量提取振幅，对相对振幅 ≥ 0.15 的采样点拟合 ln(A/A₀) = −αx，得到 δ = 1/α。理论值使用含传导电流和位移电流的完整传播常数。电导率为零时显示无穷大。</p>
+<p>先对齐电场和磁场的采样时间与位置，再计算 S = E × H、u = (εE² + μH²)/2 和 σE²，最后做周期平均。导出的剖面用 SI 单位，距离用 mm，可直接用表格软件读取。</p>
+</details>
+</main>
+<script src="solver.js"></script>
+<script src="experiments/loss.js"></script>
+<script>
+const get=id=>document.getElementById(id)
+const canvas=get('plot'),slider=get('depth')
+let data
+function put(id,value){get(id).textContent=value}
+function render(){
+  const {profile,ref}=data
+  const r=profile[+slider.value],last=profile.at(-1)
+  put('x',r.mm.toFixed(2)+' mm')
+  put('amplitude',r.amplitude.toPrecision(4))
+  put('flux',(r.flux*1000).toPrecision(4)+' mW/m²')
+  put('energy',(r.energy*1e12).toPrecision(4)+' pJ/m³')
+  put('heat',(r.heat*1000).toPrecision(4)+' mW/m³')
+  slider.setAttribute('aria-valuetext',r.mm.toFixed(2)+' mm')
+  const ctx=canvas.getContext('2d'),w=canvas.clientWidth,h=canvas.clientHeight
+  const scale=window.devicePixelRatio||1
+  canvas.width=w*scale;canvas.height=h*scale
+  ctx.scale(scale,scale)
+  const x=mm=>40+(w-64)*mm/last.mm,y=v=>h-36-(h-64)*v
+  ctx.font='12px ui-monospace,monospace'
+  ctx.fillStyle='#a4b5c9';ctx.textAlign='right'
+  for(let j=0;j<=4;j++){
+    const Y=y(j/4)
+    ctx.fillText((j/4).toFixed(2),34,Y+4)
+    ctx.fillStyle='#293848';ctx.fillRect(40,Y,w-64,1);ctx.fillStyle='#a4b5c9'
+  }
+  ctx.textAlign='center'
+  for(let j=0;j<=4;j++){
+    const mm=j*last.mm/4
+    ctx.fillText(mm.toFixed(1),x(mm),h-16)
+  }
+  ctx.textAlign='right';ctx.fillText('mm',w-1,h-2)
+  function line(color,fn,dashed=false){
+    ctx.strokeStyle=color;ctx.lineWidth=dashed?1.6:2.5
+    ctx.setLineDash(dashed?[4,6]:[])
+    ctx.beginPath()
+    for(const a of profile)ctx.lineTo(x(a.mm),y(fn(a)))
+    ctx.stroke()
+  }
+  line('#ffad77',a=>a.flux/profile[0].flux)
+  line('#68e0ce',a=>a.amplitude)
+  line('#aeafc5',a=>a.exact,true)
+  ctx.setLineDash([3,4]);ctx.strokeStyle='#94a5b8'
+  if(ref.depth<=last.mm){
+    ctx.beginPath();ctx.moveTo(40,y(1/Math.E));ctx.lineTo(x(ref.depth),y(1/Math.E))
+    ctx.lineTo(x(ref.depth),y(0));ctx.stroke()
+    ctx.textAlign=ref.depth>.9*last.mm?'right':'left';ctx.fillText('1/e',x(ref.depth)+(ref.depth>.9*last.mm?-6:6),y(1/Math.E)-6)
+  }
+  ctx.fillStyle='#cfdae6';ctx.fillRect(x(r.mm),22,1,h-58)
+  for(const [v,color] of [[r.amplitude,'#68e0ce'],[r.flux/profile[0].flux,'#ffad77']]){
+    ctx.fillStyle=color;ctx.beginPath();ctx.arc(x(r.mm),y(v),4,0,2*Math.PI);ctx.fill()
+  }
+}
+function calculate(){
+  data=Loss.measure(...['ghz','eps','conductivity'].map(id=>+get(id).value))
+  const {profile,ref,depth,residual,sigma}=data,last=profile.at(-1)
+  put('delta',sigma?depth.toFixed(3)+' mm':'∞')
+  put('theory',sigma?ref.depth.toFixed(3)+' mm':'∞')
+  put('bias',sigma?((depth/ref.depth-1)*100).toFixed(3)+'%':'—')
+  put('remark',!sigma?'无电导损耗，能流与振幅曲线重合。':depth>last.mm?'剖面内未降至 1/e，结果由拟合外推。':'拟合使用前 '+data.points+' 个测点。')
+  put('length','0 – '+last.mm.toFixed(2)+' mm')
+  put('start',(profile[0].flux*1000).toFixed(6))
+  put('end',last.flux<1e-8?(last.flux*1000).toExponential(3):(last.flux*1000).toFixed(6))
+  put('sum',(last.absorbed*1000).toFixed(6))
+  put('residual',Math.abs(residual)<5e-7?'≈ 0%':(residual*100).toFixed(4)+'%')
+  slider.value=sigma?Math.min(136,Math.round(depth/(data.dx*1000))):68
+  render()
+}
+get('material').onchange=calculate
+get('material').onreset=()=>setTimeout(calculate,0)
+slider.oninput=render
+canvas.onpointerdown=e=>{
+  slider.value=136*(e.offsetX-40)/(canvas.clientWidth-64)
+  render()
+}
+get('download').onclick=()=>{
+  const link=document.createElement('a')
+  link.href=URL.createObjectURL(new Blob([Loss.csv(data)],{type:'text/csv'}))
+  link.download='loss-'+data.ghz+'GHz-er'+data.eps+'-'+data.sigma+'Sm.csv'
+  link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+}
+calculate()
+new ResizeObserver(render).observe(canvas)
+</script>
+</body></html>
