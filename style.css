@@ -207,3 +207,12 @@ tr:last-child td { border: 0 }
   .tabs{gap:5px}
   #layer-mode{font-size:12px}
 }
+@media(max-width:720px){
+  .topbar .shell{display:block;padding-top:12px}
+  .tabs{height:46px;justify-content:space-between;gap:5px}
+  .tabs a{white-space:nowrap}
+}
+@media(max-width:370px){
+  .tabs{height:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:1px 8px;margin:6px 0}
+  .tabs a{justify-content:center;min-height:33px}
+}
