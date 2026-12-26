@@ -2,28 +2,60 @@
 
 <p align="center">
   <a href="https://github.com/Whispertgx/FieldLab/actions/workflows/test.yml"><img alt="Physics tests" src="https://github.com/Whispertgx/FieldLab/actions/workflows/test.yml/badge.svg?branch=main"></a>
-  &nbsp; <strong>v0.5</strong> &nbsp; · &nbsp; JavaScript &nbsp; + &nbsp; Python &nbsp; · &nbsp; NumPy / SciPy / Matplotlib
+  &nbsp; <strong>v0.6</strong> &nbsp; · &nbsp; JavaScript &nbsp; + &nbsp; Python &nbsp; · &nbsp; NumPy / SciPy / Matplotlib
 </p>
 
 # FieldLab · 二维电磁波实验室
 
-**在浏览器里画一块导体，观察电磁波如何绕过它。** 再把矩形腔和介质界面实验的探针波形导入 Python，检验仿真得到的谐振频率和反射系数与理论值相差多少。
+FieldLab 用时域有限差分法（FDTD）求解二维 TMz 电磁场。用鼠标画出导体，移动探针观察波形，或者从平面波、波导和矩形腔算例开始，对照解析解检查数值误差。
 
 A browser-based TMz FDTD simulator with reproducible Python analysis. [Download the ZIP](https://github.com/Whispertgx/FieldLab/archive/refs/heads/main.zip), extract it and open `index.html`. The interactive experiments work offline.
 
-[快速体验](#快速体验)　·　[复现实验](#复现实验)　·　[数值验证](#数值验证)　·　[求解器](solver.js)　·　[测试记录](https://github.com/Whispertgx/FieldLab/actions)
+[快速体验](#快速体验)　·　[材料损耗](#材料损耗)　·　[Python 分析](#python-分析)　·　[数值验证](#数值验证)　·　[求解器](solver.js)　·　[测试记录](https://github.com/Whispertgx/FieldLab/actions)
 
 ## 快速体验
 
-[下载项目](https://github.com/Whispertgx/FieldLab/archive/refs/heads/main.zip) 并解压，双击 `index.html`。三个页面共用顶部导航，浏览器端不需要安装依赖或启动服务器。
+[下载项目](https://github.com/Whispertgx/FieldLab/archive/refs/heads/main.zip) 并解压，双击 `index.html`。浏览器端不需要安装依赖或启动服务器。
 
 | 页面 | 可以试试 | 输出 |
 | :--- | :--- | :--- |
-| **场仿真** · `index.html` | 选双缝干涉，改变波长，移动探针寻找相消位置。下方单独提供正入射实验。 | 场图 PNG、界面波形 CSV |
+| **场仿真** · `index.html` | 切换电场、能量密度和焦耳热，叠加瞬时能流箭头。下方是正入射实验。 | 场图 PNG、界面波形 CSV |
 | **波导与谐振腔** · `modes.html` | 切换二阶模式，观察中线零场。对比截止上下的传播，再查看四种矩形腔驻波。 | 探针振幅比、腔模波形 CSV |
+| **材料损耗** · `loss.html` | 改变频率、电导率和介电常数，用深度探针读取振幅和能流。 | 趋肤深度、功率平衡、剖面 CSV |
 | **数据分析** · `analysis.html` | 点击误差条查看数值。可直接浏览内置的 Python 结果，也可拖入自己生成的 JSON。 | Python、浏览器与理论值对照 |
 
-## 复现实验
+## 材料损耗
+
+打开 `loss.html`，保持 6 GHz、εᵣ = 4，把电导率从 0 调到 1 S/m。电场振幅衰减到初值的 36.8% 时，平均能流只剩约 13.5%。两条曲线分别对应场量和功率，不能按同一比例读数。
+
+| 电导率 (S/m) | 理论趋肤深度 (mm) | FDTD 拟合 (mm) |
+| ---: | ---: | ---: |
+| 0 | ∞ | 无衰减 |
+| 0.1 | 106.251 | 106.150（外推） |
+| 1 | 11.260 | 11.248 |
+| 5 | 3.309 | 3.309 |
+
+在[默认算例](experiments/loss.js)中，剖面长度为一个真空波长，约 49.97 mm。能流从 2.634422 降至 0.000366 mW/m²，焦耳热沿传播方向的积分为 2.634221 mW/m²，相对功率残差为 −0.0063%。
+
+```sh
+node experiments/loss.js 6 4 1
+node experiments/loss.js 6 4 1 --csv > loss.csv
+```
+
+参数依次为频率（GHz）、相对介电常数、电导率（S/m）。剖面 CSV 含距离、相对振幅、解析振幅、周期平均能流、能量密度、焦耳热功率密度和累计耗散，可直接用表格软件读取。下方 Python 脚本处理的是矩形腔与介质界面的原始时序。
+
+<details>
+<summary><b>模型、测量方法与误差范围</b></summary>
+
+- **点源场图**　选择「有损介质板」后可调电导率。板厚 52 mm，εᵣ = 4，板外为真空。场图受几何扩散、反射和边缘绕射影响，只展示相对量。箭头指向瞬时坡印廷矢量，画布向右为 +x，向下为 +y。热图显示 σE²，未求解温度变化。
+- **平面波剖面**　均匀、线性、无色散、非磁性介质。线源峰值为 1 V/m，横向周期边界。首个测点距源一格，末端回波在采样结束前无法返回。每个真空波长 136 格，前 3 周期渐入，取第 7 至 10 周期。测点总数 137。
+- **趋肤深度**　取相对振幅至少为 0.15 的点，对 ln(A/A₀) = −αx 做过原点最小二乘拟合，δ = 1/α。理论值使用 α = ω√(με/2) √(√(1 + (σ/ωε)²) − 1)。若 δ 超过剖面长度，页面标注为外推。
+- **功率平衡**　传导项使用电场前后两步的均值。对齐 Yee 网格的电、磁场采样时空位置后，计算 E × H、(εE² + μH²)/2 和 σE²，再做周期平均。采用梯形积分，残差为（流入 − 流出 − 积分耗散）/ 流入。
+- **验证范围**　[自动测试](tests/loss.test.js) 扫描页面的 72 组参数。60 组非零电导率的趋肤深度最大相对偏差约 0.425%，全组功率残差绝对值最大约 0.0119%。这些参数限于 3–10 GHz、εᵣ = 1–9、σ = 0–5 S/m，未验证高导电金属。
+
+</details>
+
+## Python 分析
 
 **同一段波形，两种测频方法。** 浏览器记录电场由负变正的时刻。Python 用 Hann 窗 FFT 找到谱峰，再对原始采样拟合频率、振幅、相位和直流偏置。理论频率只用于事后对照。
 
@@ -62,7 +94,7 @@ Windows PowerShell 中使用 `py -m venv .venv` 和 `.\.venv\Scripts\Activate.ps
 | [介质界面](experiments/fresnel.js) | εᵣ = 4，64 → 128 格每波长 | 复反射系数误差的观测阶为 2.007 |
 | [吸收边界](experiments/reflection.js) | 同一测点的晚到残差 | Mur −36.01 dB，16 层 PML −113.39 dB |
 
-以下为二维、无损、非磁性介质的数值实验。点源图采用非线性着色，封面双缝两侧的等值线分别缩放。颜色不能直接用于比较功率，边界残差也只适用于给定的脉冲、测点及时间窗。
+下列波导、界面和吸收边界验证采用无损物理介质。点源图采用非线性着色，封面双缝两侧的等值线分别缩放。颜色不能直接用于比较功率，边界残差也只适用于给定的脉冲、测点及时间窗。
 
 <details>
 <summary><b>波导截止、倏逝场与四种腔模</b></summary>
@@ -131,7 +163,7 @@ node experiments/fresnel.js 4 --csv > probes.csv
 
 ### 数值模型
 
-[solver.js](solver.js) 在正方形 Yee 网格上交错更新 Ez、Hx、Hy。磁场乘以真空波阻抗归一化，材料无损、非磁性。时间步长由 S = cΔt/Δx = 0.68 确定。画布使用渐入的正弦点激励，理想导体内强制 Ez 为零。默认在画布外增加 16 格分裂场 PML，也可切换到一阶 Mur（角点固定为零）。斜入射仍有反射，挡板两端留有三格真空间隙。当前适合定性演示，不提供标定场强或三维天线预测。
+[solver.js](solver.js) 在正方形 Yee 网格上交错更新 Ez、Hx、Hy。磁场乘以真空波阻抗归一化，材料为非磁性，默认电导率为零。时间步长由 S = cΔt/Δx = 0.68 确定。画布使用渐入的正弦点激励，理想导体内强制 Ez 为零。默认在画布外增加 16 格分裂场 PML，也可切换到一阶 Mur（角点固定为零）。斜入射仍有反射，挡板两端留有三格真空间隙。当前适合定性演示，不提供标定场强或三维天线预测。
 
 ### 复现
 
