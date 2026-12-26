@@ -10,4 +10,17 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: node --check app.js && node --test
+      - name: Check the simulator and solve reference cases
+        run: |
+          node --check app.js
+          node --test
+          node examples.js samples
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - name: Verify numerical agreement and build both reports
+        run: |
+          python -m unittest discover -s tests -p 'test_*.py' -v
+          python analysis.py samples/cavity.csv samples/fresnel.csv --out reports --svg
