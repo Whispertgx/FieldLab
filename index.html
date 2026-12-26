@@ -5,11 +5,20 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>FieldLab · 电磁波实验室</title>
   <link rel="stylesheet" href="style.css">
+  <style>
+    #performance{margin-top:18px}
+    #performance p{margin-top:12px}
+    #performance .table-wrap{margin-top:14px}
+    #resolution.warning{color:var(--amber)}
+    #engine{color:var(--mint)}
+    #hint .actions{flex-wrap:wrap}
+    .workbench .control-group{gap:10px;padding-block:15px}
+  </style>
 </head>
 <body>
 <header class="topbar">
   <div class="shell">
-    <a class="brand" href="index.html">FieldLab <small>v0.6</small></a>
+    <a class="brand" href="index.html">FieldLab <small>v0.7</small></a>
     <nav class="tabs" aria-label="实验室导航">
       <a href="index.html" aria-current="page">场仿真</a>
       <a href="modes.html">波导与谐振腔</a>
@@ -61,11 +70,19 @@
         <label class="row" id="conductance" hidden>电导率
           <select id="sigma"><option value="0">0 S/m</option><option value=".1">0.1 S/m</option><option value=".5" selected>0.5 S/m</option><option value="1">1 S/m</option><option value="2">2 S/m</option></select>
         </label>
+        <label class="row">网格
+          <select id="mesh">
+            <option value="2">160 × 100</option>
+            <option value="1" selected>320 × 200</option>
+            <option value=".5">640 × 400</option>
+          </select>
+        </label>
         <label class="row">吸收边界
           <select id="boundary"><option>PML · 外加 16 层</option><option>Mur · 一阶</option></select>
         </label>
         <div class="row"><label for="lambda">真空波长</label><output id="wave" for="lambda"></output></div>
         <input type="range" id="lambda" min="18" max="60" value="32">
+        <p class="note" id="resolution"></p>
       </div>
       <div class="control-group">
         <h3>画布工具</h3>
@@ -85,9 +102,10 @@
     </aside>
   </div>
   <div class="row" id="hint">
-    <p>TMz　·　320 × 200 格　·　步长 1 mm　·　Courant 数 0.68　·　切换边界将恢复预设几何</p>
+    <p><span id="grid-info"></span>　·　<span id="engine"></span></p>
     <div class="actions">
-      <button id="snapshot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5l2-3h4l2 3h5v13H3z"/><circle cx="12" cy="13" r="4"/></svg>保存场图 PNG</button>
+      <button id="snapshot" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5l2-3h4l2 3h5v13H3z"/><circle cx="12" cy="13" r="4"/></svg>保存场图 PNG</button>
+      <a href="#performance" class="btn">性能测试</a>
       <a href="#experiment" class="btn">界面实验 ↓</a>
     </div>
   </div>
@@ -114,8 +132,25 @@
       <p class="note download-note" hidden>用 <code>python analysis.py &lt;CSV 路径&gt; --out reports</code> 分析下载的波形，再到<a href="analysis.html">数据分析 →</a> 导入 Python 生成的 <code>reports/fresnel.json</code>。</p>
     </div>
   </article>
+  <section class="panel pad" id="performance">
+    <div class="row">
+      <h2>求解器性能</h2>
+      <div class="actions">
+        <span class="muted" role="status" id="progress"></span>
+        <button id="benchmark">开始测试</button>
+        <button id="bench-csv" disabled>导出 CSV</button>
+      </div>
+    </div>
+    <p>固定 320 × 200 mm 单缝场景，逐一测试三档网格和两种边界。测试时暂停场图，完成后可手动继续。</p>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="求解器性能结果">
+      <table><thead><tr><th>可见网格</th><th>边界</th><th>每步 ms</th><th>百万格 / s</th><th>推进 1 ns 估时 ms</th></tr></thead>
+      <tbody id="timings"></tbody></table>
+    </div>
+    <p class="note">预热 24 步，计时 5 轮，每轮 60 步，取中位数。吞吐量按含边界的总网格计算，不计绘图和线程通信。请保持页面在前台。</p>
+  </section>
 </main>
 <script src="solver.js"></script>
+<script src="engine.js"></script>
 <script src="app.js"></script>
 <script src="experiments/fresnel.js"></script>
 <script>
@@ -130,16 +165,15 @@ tools.forEach((button,i)=>button.addEventListener('click',()=>{
   tools.forEach(other=>other.setAttribute('aria-pressed',String(other===button)))
   $('#tool-note').textContent=tips[i]
 }))
-for(const button of [$('#play'),$('#once')]){
-  button.addEventListener('click',()=>{
-    $('#state').textContent=running?'运行中':'已暂停'
-    $('#state').classList.toggle('paused',!running)
-  })
+function syncState(){
+  $('#state').textContent=running?'运行中':'已暂停'
+  $('#state').classList.toggle('paused',!running)
 }
+for(const button of [$('#play'),$('#once')])button.addEventListener('click',syncState)
 $('#snapshot').onclick=()=>{
   const link=document.createElement('a')
   link.href=$('#field').toDataURL('image/png')
-  link.download='fieldlab-'+$('#scene').value+'-'+$('#lambda').value+'mm-'+$('#layer-mode').selectedIndex+'-step'+f.n+'.png'
+  link.download='fieldlab-'+$('#scene').value+'-'+$('#lambda').value+'mm-'+$('#layer-mode').selectedIndex+'-'+mm()+'mm-step'+displayed+'.png'
   link.click()
 }
 
@@ -159,7 +193,7 @@ run.onclick=async()=>{
   try {
     await new Promise(resolve=>setTimeout(resolve,30))
     const n=Math.sqrt(Number(medium.value)),r=(1-n)/(1+n)
-    rows=Fresnel.scan(Number(medium.value))
+    rows=await scanInterface(Number(medium.value))
     $('#theory').textContent='理论值　r = '+r.toFixed(5)+'　t = '+(1+r).toFixed(5)+'　R = '+(r*r).toFixed(5)+'　T = '+(1-r*r).toFixed(5)
     const body=$('#metrics')
     body.replaceChildren()
