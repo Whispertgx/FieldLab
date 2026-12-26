@@ -1,65 +1,88 @@
 <!doctype html>
 <html lang="zh-CN">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>FieldLab · 波导与谐振腔</title>
-<style>
-*{box-sizing:border-box}
-body{margin:0;background:#0c1016;color:#eff4fa;font:15px/1.6 system-ui,sans-serif}
-main{width:min(1100px,92%);margin:auto;padding-bottom:48px}
-header,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
-header{padding:20px 0;border-bottom:1px solid #293342}
-a,output,small{color:#74ead7;text-decoration:none}
-b{font-size:21px;letter-spacing:-.6px}
-h1{font-size:clamp(24px,4vw,34px);margin:28px 0 0}
-h2{font-size:19px;margin:0}
-p{font-size:14px;color:#a9bbcf;margin:6px 0 16px}
-section{background:#131a23;border:1px solid #293342;border-radius:16px;padding:clamp(14px,2.2vw,26px);margin-top:20px}
-select,button{color:inherit;font:inherit;background:#1c2633;border:1px solid #394b60;padding:7px 12px;border-radius:8px;cursor:pointer}
-button:hover,select:hover{border-color:#74ead7}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:22px}
-figure{margin:0;min-width:0}
-canvas{display:block;width:100%;background:#081323;margin:12px 0;border-radius:5px}
-.strip{border-block:2px solid #b9cbdc}
-figcaption,td,th,output{font:13px/1.6 ui-monospace,monospace}
-figcaption{color:#a9bbcf}
-#cavity{border:2px solid #b9cbdc}
-table{width:100%;text-align:right;border-collapse:collapse;margin-top:10px}
-th,td{padding:9px 3px;border-bottom:1px solid #293342}
-th:first-child,td:first-child{text-align:left}
-th{color:#a9bbcf}
-tr.selected{color:#74ead7;background:#142c32}
-#wave{margin-top:18px}
-.key{display:inline-block;background:linear-gradient(90deg,#ff9263,#081323,#54e6ff);height:8px;width:100px;border-radius:4px}
-@media(max-width:760px){.grid{grid-template-columns:1fr;gap:14px}td,th{font-size:12px}}
-</style>
-<main>
-<header><b>FieldLab <small> / v0.4</small></b><a href="index.html">← 返回电磁波实验室</a></header>
-<h1>波导与谐振腔</h1>
-<div class="row"><p>二维 TMz · 真空 · 理想导体 · 网格 1 mm</p><span>−　<i class="key"></i>　+　E<sub>z</sub></span></div>
-<section>
-<div class="row"><h2>01　波导截止与传播</h2>
-<label>横向模式 <select id="mode"><option value="1">n = 1</option><option value="2">n = 2</option></select></label></div>
-<p>平行导体间距 24 mm。白色虚线标出线源，圆点为距源 12 mm 和 36 mm 的探针。两图分别按各自的场强峰值着色。</p>
-<output id="cutoff" aria-live="polite"></output>
-<div class="grid" id="guides">
-<figure><div class="row"><strong>截止以下 · 0.80 f<sub>c</sub></strong><span></span></div>
-<canvas class="strip" width="864" height="144" aria-label="截止以下的倏逝场"></canvas><figcaption></figcaption></figure>
-<figure><div class="row"><strong>截止以上 · 1.25 f<sub>c</sub></strong><span></span></div>
-<canvas class="strip" width="864" height="144" aria-label="截止以上的传播场"></canvas><figcaption></figcaption></figure>
-</div>
-<p>场图显示驱动频率分量在近端探针达到正峰时的空间分布。下方数值为远、近探针振幅之比。选择二阶模式，观察波导中线的零场。</p>
-</section>
-<section>
-<div class="row"><h2>02　矩形腔驻波</h2><label>模式 (m, n) <select id="pair"><option>1,1</option><option>2,1</option><option>1,2</option><option>2,2</option></select></label></div>
-<p>48 × 32 mm 封闭腔。切换模式，观察每个方向的波腹数与谐振频率如何变化。</p>
-<div class="grid">
-<figure><canvas id="cavity" width="576" height="384" aria-label="矩形腔电场快照"></canvas><figcaption>白点为测频探针 · 场图取自自由振荡的正峰附近</figcaption></figure>
-<div><table><thead><tr><th>模式</th><th>理论 GHz</th><th>仿真 GHz</th><th>偏差 %</th></tr></thead><tbody></tbody></table>
-<canvas id="wave" width="720" height="166" aria-label="探针自由振荡波形"></canvas>
-<figcaption>探针 E<sub>z</sub> · 前 360 步 · 使用全部 1,800 步的上升过零点测频</figcaption></div>
-</div></section>
-<div class="row"><p>所有数据由本机求解器生成。频率偏差按（仿真值 − 理论值）/ 理论值计算。</p><button id="export">导出四种腔模波形 CSV</button></div>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>FieldLab · 波导与谐振腔</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="shell">
+    <a class="brand" href="index.html">FieldLab <small>v0.5</small></a>
+    <nav class="tabs" aria-label="实验室导航">
+      <a href="index.html">场仿真</a>
+      <a href="modes.html" aria-current="page">波导与谐振腔</a>
+      <a href="analysis.html">数据分析</a>
+    </nav>
+  </div>
+</header>
+<main class="shell">
+  <div class="page-head">
+    <div>
+      <div class="eyebrow">TMz　/　Modal experiments</div>
+      <h1>波导与谐振腔</h1>
+      <p>真空 · 理想导体 · 网格步长 1 mm</p>
+    </div>
+    <span class="scale muted">− <i></i> +　相对场强</span>
+  </div>
+  <div class="stack">
+    <section class="panel pad">
+      <div class="row">
+        <div><div class="eyebrow">01　/　Waveguide</div><h2>波导截止与传播</h2></div>
+        <label class="inline-control">横向模式 <select id="mode"><option value="1">n = 1</option><option value="2">n = 2</option></select></label>
+      </div>
+      <div class="mode-summary" id="cutoff" aria-live="polite">
+        <div><small>理论截止频率</small><strong><span id="fc-theory"></span> <em>GHz</em></strong></div>
+        <div><small>仿真截止频率</small><strong class="accent"><span id="fc-sim"></span> <em>GHz</em></strong></div>
+        <div><small>相对偏差</small><strong><span id="fc-diff"></span> <em>%</em></strong></div>
+      </div>
+      <div class="grid" id="guides">
+        <figure>
+          <div class="row"><h3>截止以下 · 0.80 f<sub>c</sub></h3><span class="mono muted"></span></div>
+          <canvas class="strip" width="864" height="144" aria-label="截止以下的倏逝场"></canvas>
+          <figcaption>振幅比 <output></output><span class="reference"></span></figcaption>
+        </figure>
+        <figure>
+          <div class="row"><h3>截止以上 · 1.25 f<sub>c</sub></h3><span class="mono muted"></span></div>
+          <canvas class="strip" width="864" height="144" aria-label="截止以上的传播场"></canvas>
+          <figcaption>振幅比 <output></output><span class="reference"></span></figcaption>
+        </figure>
+      </div>
+      <p class="note">两板间距 24 mm。虚线为线源，白点为距源 12 mm 和 36 mm 的探针。振幅比取远端与近端之比。两图均取近端探针正峰时的驱动频率分量，分别按各自场强峰值着色。</p>
+    </section>
+    <section class="panel pad" id="cavity-panel">
+      <div class="row">
+        <div><div class="eyebrow">02　/　Cavity</div><h2>矩形腔驻波</h2></div>
+        <label class="inline-control">模式 (m, n) <select id="pair"><option>1,1</option><option>2,1</option><option>1,2</option><option>2,2</option></select></label>
+      </div>
+      <div class="grid">
+        <figure>
+          <canvas id="cavity" width="576" height="384" aria-label="矩形腔电场快照"></canvas>
+          <figcaption>48 × 32 mm 封闭腔 · 白点为测频探针 · 场图取自自由振荡的正峰附近</figcaption>
+        </figure>
+        <div>
+          <div class="table-wrap">
+            <table aria-label="腔模频率比较">
+              <thead><tr><th>模式</th><th>理论 GHz</th><th>仿真 GHz</th><th>偏差 %</th></tr></thead>
+              <tbody></tbody>
+            </table>
+          </div>
+          <figure>
+            <div class="trace-grid"><canvas id="wave" width="720" height="166" aria-label="探针自由振荡波形"></canvas></div>
+            <figcaption>探针 E<sub>z</sub> · 显示前 360 步 · 用全部 1,800 步的上升过零点测频</figcaption>
+          </figure>
+        </div>
+      </div>
+      <footer class="row">
+        <p class="note">偏差按（仿真值 − 理论值）/ 理论值计算。</p>
+        <button id="export" class="primary">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 16v5h16v-5"/></svg>导出四种腔模波形 CSV
+        </button>
+      </footer>
+      <p class="note download-note" hidden>用 <code>python analysis.py &lt;CSV 路径&gt; --out reports</code> 分析下载的波形，再到<a href="analysis.html">数据分析 →</a> 导入 Python 生成的 <code>reports/cavity.json</code>。</p>
+    </section>
+  </div>
 </main>
 <script src="solver.js"></script>
 <script src="experiments/modes.js"></script>
@@ -88,12 +111,15 @@ function showGuide(){
   const n=Number(get('#mode').value)
   if(!cache.has(n)) cache.set(n,[.8,1.25].map(r=>Modes.guide(n,r)))
   const cases=cache.get(n),a=cases[0].cutoff
-  get('#cutoff').textContent='截止频率　理论 '+a.theory.toFixed(4)+' GHz　仿真 '+a.measured.toFixed(4)+' GHz　偏差 '+a.error.toFixed(3)+'%'
+  get('#fc-theory').textContent=a.theory.toFixed(4)
+  get('#fc-sim').textContent=a.measured.toFixed(4)
+  get('#fc-diff').textContent=a.error.toFixed(3)
   document.querySelectorAll('#guides figure').forEach((figure,i)=>{
     const g=cases[i]
     figure.querySelector('span').textContent=g.drive.toFixed(4)+' GHz'
     heatmap(figure.querySelector('canvas'),g.snapshot,0,12/n,true)
-    figure.querySelector('figcaption').textContent='振幅比　仿真 '+g.gain.toFixed(4)+'　理论 '+g.expected.toFixed(4)
+    figure.querySelector('output').textContent='仿真 '+g.gain.toFixed(4)
+    figure.querySelector('.reference').textContent='理论 '+g.expected.toFixed(4)
   })
 }
 const cases=Array.from(get('#pair').options,o=>Modes.cavity(...o.value.split(',').map(Number)))
@@ -115,9 +141,14 @@ get('#export').onclick=()=>{
   cases[0].trace.forEach((_,i)=>lines.push([i+1,(i+1)*.68/299.792458,...cases.map(a=>a.trace[i])].join(',')))
   const link=document.createElement('a')
   link.href=URL.createObjectURL(new Blob([lines.join('\n')+'\n'],{type:'text/csv'}))
-  link.download='fieldlab-cavity.csv';link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+  link.download='fieldlab-cavity.csv'
+  link.click()
+  get('.download-note').hidden=false
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000)
 }
 get('#mode').onchange=showGuide
 get('#pair').onchange=showCavity
 showCavity();showGuide()
-</script></html>
+</script>
+</body>
+</html>
