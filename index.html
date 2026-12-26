@@ -2,9 +2,10 @@
 <title>FieldLab · 电磁波实验室</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#0c1016;color:#eff4fa;font:14px system-ui,sans-serif}main{max-width:1240px;margin:auto;padding:0 4vw}header,.row,footer,nav{display:flex;align-items:center;justify-content:space-between;gap:10px}header{height:78px;border-bottom:1px solid #27303b}b{font-size:23px;letter-spacing:-1px}svg{vertical-align:middle;margin-right:10px}small,output,footer{font:12px ui-monospace,monospace;color:#9babbf}h1{font-size:24px;margin:0}nav{padding:26px 0 20px;flex-wrap:wrap}section{display:grid;grid-template-columns:minmax(0,1fr) 266px;gap:18px}article,aside{background:#131a23;border:1px solid #293342;border-radius:14px;overflow:hidden}article{align-self:start}article .row,footer{padding:14px 16px}canvas{display:block;width:100%}#field{cursor:crosshair;touch-action:none}aside{padding:19px;display:flex;flex-direction:column;gap:16px}button,select{font:inherit;cursor:pointer;color:inherit;border:1px solid #344255;border-radius:8px;background:#1c2633;padding:9px 13px}button:hover,select:hover{border-color:#66e2d0}button.active,#play{background:#74ead7;color:#062b29;border-color:transparent;font-weight:600}.tools{display:grid;grid-template-columns:1fr 1fr;gap:7px}input{width:100%;accent-color:#74ead7}hr{border:0;border-top:1px solid #2a3543;width:100%;margin:0}output{color:#74ead7}#trace{background:#0a111b;border-radius:7px}p{color:#99abbd;font-size:12px;line-height:1.8;margin:0}.bar{display:inline-block;width:88px;height:7px;background:linear-gradient(90deg,#ff9263,#081323,#54e6ff);border-radius:6px}footer{flex-wrap:wrap}#hint{margin:14px 0 30px} @media(max-width:820px){section{grid-template-columns:1fr}header{height:60px}nav{padding:16px 0}aside{gap:12px}#trace{max-height:100px}h1{font-size:20px}button{padding:8px 10px}}
+#experiment{padding:0 18px 18px;margin-bottom:32px}#experiment .row{padding:14px 0;flex-wrap:wrap}h2{font-size:18px;margin:0}table{width:100%;font:13px ui-monospace,monospace;text-align:right;white-space:nowrap;margin:14px 0;border-collapse:collapse}th,td{padding:10px;border-bottom:1px solid #293342}th{color:#74ead7}button:disabled{opacity:.45;cursor:default}#scan{color:#74ead7}
 </style>
-<main><header><b><svg width="34" height="28" fill="none" stroke="#74ead7" stroke-width="3"><path d="M1 14Q5 14 8 6T17 14T26 22T33 14"/></svg>FieldLab</b><small>TMz / 2D FDTD　 v0.2</small></header>
-<nav><h1>电磁波实验室</h1><div class="row"><button id="reset">重置</button><button id="once">单步</button><button id="play">Ⅱ 暂停</button></div></nav>
+<main><header><b><svg width="34" height="28" fill="none" stroke="#74ead7" stroke-width="3"><path d="M1 14Q5 14 8 6T17 14T26 22T33 14"/></svg>FieldLab</b><small>TMz / 2D FDTD　 v0.3</small></header>
+<nav><h1>电磁波实验室</h1><a style="color:#74ead7" href="#experiment">界面实验 ↓</a><div class="row"><button id="reset">重置</button><button id="once">单步</button><button id="play">Ⅱ 暂停</button></div></nav>
 <section><article><div class="row"><span>电场 E<sub>z</sub></span><small id="time"></small></div>
 <canvas id="field" width="960" height="600"></canvas>
 <footer><span>−　<i class="bar"></i>　+　相对场强</span><span>◎ 波源　 ＋ 探针　 ▧ 导体</span></footer></article>
@@ -14,5 +15,40 @@
 <hr>画布工具<div class="tools"><button class="active">移动波源</button><button>移动探针</button><button>绘制导体</button><button>橡皮擦</button></div>
 <p id="guide"></p><hr><div class="row">探针 E<sub style="margin-right:auto">z</sub><output id="read"></output></div>
 <canvas id="trace" width="460" height="150"></canvas><p>最近 240 步 · 相对单位 · 纵轴自动缩放</p></aside></section>
-<p id="hint">网格 320 × 200　·　Δx = Δy = 1 mm　·　Courant 数 0.68　·　切换边界将恢复场景　·　重置可恢复预设场景</p></main>
-<script src="solver.js"></script><script src="app.js"></script></html>
+<p id="hint">网格 320 × 200　·　Δx = Δy = 1 mm　·　Courant 数 0.68　·　切换边界将恢复场景　·　重置可恢复预设场景</p><article id="experiment">
+<div class="row"><h2>介质界面 · 正入射</h2><label>εᵣ <select id="medium"><option>2.25</option><option selected>4</option><option>9</option></select></label></div>
+<p>独立平面波实验 · 真空入射到无损半空间。与上方点源画布分开计算。</p>
+<div class="row"><button id="scan">运行网格收敛实验</button><button id="csv" disabled>导出波形 CSV</button></div>
+<div id="result" hidden>
+<p id="theory"></p>
+<div style="overflow-x:auto"><table><thead><tr><th>格 / λ₀</th><th>Re r</th><th>Re t</th><th>R</th><th>T</th><th>|Δr|</th><th>收敛阶</th></tr></thead><tbody id="metrics"></tbody></table></div>
+<p>r、t 为界面电场系数。R、T 按连续介质阻抗估算，粗网格时两者之和可能偏离 1。误差取复反射系数与理论值之差的模。</p>
+</div></article></main>
+<script src="solver.js"></script><script src="app.js"></script>
+<script src="experiments/fresnel.js"></script>
+<script>
+let rows=[]
+const medium=$('#medium'),run=$('#scan'),save=$('#csv')
+medium.onchange=()=>{rows=[];save.disabled=true;$('#result').hidden=true}
+run.onclick=()=>{
+  const n=Math.sqrt(Number(medium.value)),r=(1-n)/(1+n)
+  rows=Fresnel.scan(Number(medium.value))
+  $('#theory').textContent='理论值　r = '+r.toFixed(5)+'　t = '+(1+r).toFixed(5)+'　R = '+(r*r).toFixed(5)+'　T = '+(1-r*r).toFixed(5)
+  const body=$('#metrics')
+  body.replaceChildren()
+  for(const a of rows){
+    const tr=body.insertRow()
+    const values=[a.ppw,...[a.r,a.t,a.R,a.T].map(v=>v.toFixed(5)),a.error.toExponential(3),a.order?.toFixed(3)??'—']
+    for(const value of values) tr.insertCell().textContent=value
+  }
+  $('#result').hidden=false
+  save.disabled=false
+}
+save.onclick=()=>{
+  const link=document.createElement('a')
+  link.href=URL.createObjectURL(new Blob([Fresnel.csv(rows)],{type:'text/csv'}))
+  link.download='fieldlab-eps-'+medium.value+'.csv'
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+}
+</script></html>
