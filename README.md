@@ -2,18 +2,18 @@
 
 <p align="center">
   <a href="https://github.com/Whispertgx/FieldLab/actions/workflows/test.yml"><img alt="Physics tests" src="https://github.com/Whispertgx/FieldLab/actions/workflows/test.yml/badge.svg?branch=main"></a>
-  &nbsp; <strong>v0.8</strong> &nbsp; · &nbsp; JavaScript &nbsp; + &nbsp; Python &nbsp; · &nbsp; NumPy / SciPy / Matplotlib
+  &nbsp; <strong>v0.9</strong> &nbsp; · &nbsp; JavaScript &nbsp; + &nbsp; Python &nbsp; · &nbsp; NumPy / SciPy / Matplotlib
 </p>
 
 # FieldLab · 二维电磁波实验室
 
-**[打开在线实验室 ↗](https://whispertgx.github.io/FieldLab/)**　·　[介质板扫频](https://whispertgx.github.io/FieldLab/slab.html)　·　[下载离线版](https://github.com/Whispertgx/FieldLab/archive/refs/heads/main.zip)
+**[打开在线实验室 ↗](https://whispertgx.github.io/FieldLab/)**　·　[介质板扫频](https://whispertgx.github.io/FieldLab/slab.html)　·　[材料参数反演](https://whispertgx.github.io/FieldLab/fit.html)　·　[下载离线版](https://github.com/Whispertgx/FieldLab/archive/refs/heads/main.zip)
 
 FieldLab 用时域有限差分法（FDTD）求解二维 TMz 电磁场。用鼠标画出导体，移动探针观察波形，或者从平面波、波导和矩形腔算例开始，对照解析解检查数值误差。
 
 A browser-based TMz FDTD simulator with reproducible Python analysis. [Run online](https://whispertgx.github.io/FieldLab/) or open `index.html` offline.
 
-[快速体验](#快速体验)　·　[透射峰](#介质板扫频)　·　[网格与性能](#网格与性能)　·　[材料损耗](#材料损耗)　·　[Python 分析](#python-分析)　·　[数值验证](#数值验证)　·　[求解器](solver.js)　·　[测试记录](https://github.com/Whispertgx/FieldLab/actions)
+[快速体验](#快速体验)　·　[参数反演](#材料参数反演)　·　[透射峰](#介质板扫频)　·　[网格与性能](#网格与性能)　·　[材料损耗](#材料损耗)　·　[Python 分析](#python-分析)　·　[数值验证](#数值验证)　·　[求解器](solver.js)　·　[测试记录](https://github.com/Whispertgx/FieldLab/actions)
 
 ## 快速体验
 
@@ -23,9 +23,49 @@ A browser-based TMz FDTD simulator with reproducible Python analysis. [Run onlin
 | :--- | :--- | :--- |
 | **[场仿真](https://whispertgx.github.io/FieldLab/index.html)** | 切换电场、能量密度和焦耳热，叠加瞬时能流箭头。下方是正入射实验。 | 场图 PNG、界面波形和测速 CSV |
 | **[扫频实验](https://whispertgx.github.io/FieldLab/slab.html)** | 改变板厚、介电常数和电导率，点击透射峰读出幅度与相位。 | 复数 S₁₁、S₂₁ 和功率 CSV、可复现的实验链接 |
+| **[参数反演](https://whispertgx.github.io/FieldLab/fit.html)** | 从复数 S 参数估算 εᵣ 和 σ，改变板厚或加入噪声，检查留出频段的误差。 | 估计值、拟合与验证 RMSE、逐频点残差 CSV |
 | **[波导与谐振腔](https://whispertgx.github.io/FieldLab/modes.html)** | 切换二阶模式，观察中线零场。对比截止上下的传播，再查看四种矩形腔驻波。 | 探针振幅比、腔模波形 CSV |
 | **[材料损耗](https://whispertgx.github.io/FieldLab/loss.html)** | 改变频率、电导率和介电常数，用深度探针读取振幅和能流。 | 趋肤深度、功率平衡、剖面 CSV |
 | **[数据分析](https://whispertgx.github.io/FieldLab/analysis.html)** | 点击误差条查看数值。可直接浏览内置的 Python 结果，也可拖入自己生成的 JSON。 | Python、浏览器与理论值对照 |
+
+## 材料参数反演
+
+**板厚量错 1 mm，会差多少？** 打开[有损板示例](https://whispertgx.github.io/FieldLab/fit.html)，把「已知板厚」从 20 改成 19。输入频谱保持不变，估计的相对介电常数从 4.00125 升到 4.42571。板内传播相位同时受厚度和折射率影响，厚度偏小时，拟合会用更大的折射率来补偿。
+
+| 输入板厚 | 估计 εᵣ | 估计 σ (S/m) | 拟合 RMSE | 验证 RMSE |
+| ---: | ---: | ---: | ---: | ---: |
+| 19 mm | 4.42571 | 0.21562 | 0.017826 | 0.018916 |
+| 20 mm | 4.00125 | 0.20004 | 0.000229 | 0.001217 |
+| 21 mm | 3.63532 | 0.18630 | 0.016833 | 0.016714 |
+
+输入是 [FDTD 扫频](https://whispertgx.github.io/FieldLab/slab.html?eps=4&sigma=0.2&d=20&dx=0.25)生成的模拟数据。板厚 20 mm，εᵣ = 4，σ = 0.2 S/m，网格步长 0.25 mm，无附加噪声。默认用 2–9 GHz 的 141 个频点拟合，在 9.05–12 GHz 的 60 个频点上验证。图中圆点为输入的抽样显示，实线为拟合模型，阴影标出验证频段。
+
+### 换一组频谱
+
+在扫频页选好参数后点「用当前频谱反演」，或把导出的 CSV 拖到反演页。也可以切换到高频侧拟合，观察低频段的预测误差。附加噪声使用固定随机种子，分别叠加在实部和虚部。选择「全部频点」后没有独立验证结果。
+
+用 Node.js 22+ 在项目根目录复现上表。
+
+```sh
+node slab.js 4 20 0.2 0.25 --csv > slab.csv
+node fit.js slab.csv 19
+node fit.js slab.csv auto
+node fit.js slab.csv 21
+node fit.js slab.csv auto low --csv > fitted.csv
+```
+
+第二个参数为板厚（mm），`auto` 读取 CSV 的 `thickness_mm`。第三个参数 `low`、`high`、`all` 分别选择低频侧 70%、高频侧 70% 和全部频点。默认输出 JSON 摘要，`--csv` 输出各点的分组、输入、预测和残差。
+
+<details>
+<summary><b>CSV 格式、拟合方法和适用范围</b></summary>
+
+最小输入表头为 `frequency_GHz,s11_re,s11_im,s21_re,s21_im`。使用逗号分隔的纯数字，频率在 2–12 GHz 内严格递增，覆盖至少 1 GHz，12–1001 行数据，文件上限 1 MiB。板厚范围 5–30 mm。没有板厚列时需另行输入。文件在本地处理，材料标签和理论值列均不参与拟合。
+
+[反演代码](fit.js)用下文的单层板解析解计算预测值。对 S₁₁ 和 S₂₁ 的复数差等权求平方和，先在 33 × 6 个参数组合上搜索，再选取四个不同的初值做有界阻尼 Gauss–Newton 迭代。搜索范围为 1 ≤ εᵣ ≤ 9、0 ≤ σ ≤ 1 S/m。RMSE 为两路复数残差模平方之和除以 2N 再开方，N 为对应频段的频点数。[测试](tests/fit.test.js)单独改动验证频点，检查估计值是否保持不变。
+
+模型假设平面波正入射，单层介质均匀、非磁性，εᵣ 和 σ 不随频率变化。两侧为真空，参考面在板的两个端面，采用 exp(+iωt) 约定。仪器数据须先校准、移到相同参考面并转换为线性复数。板厚误差、色散和过弱的透射信号都会影响估计，较小的残差也不能保证解唯一。上表只验证模拟频谱。
+
+</details>
 
 ## 介质板扫频
 
