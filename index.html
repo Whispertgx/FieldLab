@@ -9,18 +9,18 @@
 <body>
 <header class="topbar">
   <div class="shell">
-    <a class="brand" href="index.html">FieldLab <small>v0.5</small></a>
+    <a class="brand" href="index.html">FieldLab <small>v0.6</small></a>
     <nav class="tabs" aria-label="实验室导航">
       <a href="index.html" aria-current="page">场仿真</a>
       <a href="modes.html">波导与谐振腔</a>
-      <a href="analysis.html">数据分析</a>
+      <a href="loss.html">材料损耗</a> <a href="analysis.html">数据分析</a>
     </nav>
   </div>
 </header>
 <main class="shell">
   <div class="page-head">
     <div>
-      <div class="eyebrow">TMz　/　2D FDTD</div>
+
       <h1>电磁波实验室</h1>
     </div>
     <div class="actions">
@@ -36,12 +36,13 @@
   <div class="workbench">
     <article class="panel scope">
       <div class="row scope-head">
-        <div><h2>电场 E<sub>z</sub></h2><span class="state" id="state">运行中</span></div>
+        <div><select aria-label="场图显示" id="layer-mode"><option>电场 Ez</option><option>能量密度 u</option><option>焦耳热 · 有损介质板</option></select><span class="state" id="state">运行中</span></div>
+        <label class="flow"><input type="checkbox" id="vectors"> 瞬时能流</label>
         <span id="time" class="mono"></span>
       </div>
       <canvas id="field" width="960" height="600" aria-label="二维电场分布" aria-describedby="guide tool-note"></canvas>
       <div class="row scope-key">
-        <span class="scale">− <i></i> +　相对场强</span>
+        <span class="scale" id="legend">− <i></i> +　相对场强</span>
         <div class="symbols">
           <span><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8"/><circle cx="10" cy="10" r="2"/></svg>波源</span>
           <span><svg class="icon" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="M1 10h18M10 1v18"/></svg>探针</span>
@@ -49,12 +50,16 @@
         </div>
       </div>
       <p id="guide"></p>
+      <div class="readings" id="probe-values"></div>
     </article>
     <aside class="panel controls" aria-label="仿真控制台">
       <div class="control-group">
         <h3>实验参数</h3>
         <label class="row">实验场景
-          <select id="scene"><option>单缝衍射</option><option>双缝干涉</option><option>介质板</option><option>自由空间</option></select>
+          <select id="scene"><option>单缝衍射</option><option>双缝干涉</option><option>介质板</option><option>自由空间</option><option>有损介质板</option></select>
+        </label>
+        <label class="row" id="conductance" hidden>电导率
+          <select id="sigma"><option value="0">0 S/m</option><option value=".1">0.1 S/m</option><option value=".5" selected>0.5 S/m</option><option value="1">1 S/m</option><option value="2">2 S/m</option></select>
         </label>
         <label class="row">吸收边界
           <select id="boundary"><option>PML · 外加 16 层</option><option>Mur · 一阶</option></select>
@@ -80,7 +85,7 @@
     </aside>
   </div>
   <div class="row" id="hint">
-    <p>320 × 200 格　·　步长 1 mm　·　Courant 数 0.68　·　切换边界将恢复预设几何</p>
+    <p>TMz　·　320 × 200 格　·　步长 1 mm　·　Courant 数 0.68　·　切换边界将恢复预设几何</p>
     <div class="actions">
       <button id="snapshot"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5l2-3h4l2 3h5v13H3z"/><circle cx="12" cy="13" r="4"/></svg>保存场图 PNG</button>
       <a href="#experiment" class="btn">界面实验 ↓</a>
@@ -88,7 +93,7 @@
   </div>
   <article class="panel pad" id="experiment">
     <div class="row">
-      <div><div class="eyebrow">Fresnel</div><h2>介质界面 · 正入射</h2></div>
+      <div><h2>介质界面 · 正入射</h2></div>
       <label class="inline-control">相对介电常数 εᵣ <select id="medium"><option>2.25</option><option selected>4</option><option>9</option></select></label>
     </div>
     <p>将每个真空波长的网格数从 16 加密到 128，比较反射系数和理论值。此处以平面波照射无损半空间，独立于上方点源实验。</p>
@@ -134,7 +139,7 @@ for(const button of [$('#play'),$('#once')]){
 $('#snapshot').onclick=()=>{
   const link=document.createElement('a')
   link.href=$('#field').toDataURL('image/png')
-  link.download='fieldlab-'+$('#scene').value+'-'+$('#lambda').value+'mm-step'+f.n+'.png'
+  link.download='fieldlab-'+$('#scene').value+'-'+$('#lambda').value+'mm-'+$('#layer-mode').selectedIndex+'-step'+f.n+'.png'
   link.click()
 }
 
