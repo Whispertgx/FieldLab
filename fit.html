@@ -1,0 +1,365 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>材料参数反演 · FieldLab</title>
+<link rel="stylesheet" href="style.css">
+<style>
+#bench{display:grid;grid-template-columns:285px minmax(0,1fr);gap:var(--gap);align-items:start}
+#source{display:grid;gap:14px}
+#source label{display:grid;gap:6px;color:var(--muted);font-size:13px}
+#source select,#depth{font-size:14px;width:100%}
+#depth{border:1px solid #35475c;border-radius:8px;background:#0d1826;padding:9px 12px;color:var(--text)}
+#source p{overflow-wrap:anywhere}
+#source .note{color:var(--muted)}
+#source .source-info{border-left:2px solid #517a93;padding-left:11px;font:13px/1.7 var(--mono)}
+#source .bad,#notice.bad{color:var(--amber)}
+#drop{background:#0b1624;border:1px dashed #486480;color:#d3e2f0;display:grid;gap:4px;padding:13px 4px}
+#drop small{font-weight:400;font-size:12px}
+#drop.over,#drop:hover{border-color:var(--mint);color:var(--mint)}
+#metrics{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;border-bottom:1px solid var(--line);margin-bottom:18px;padding-bottom:15px}
+#metrics div{display:grid;gap:3px}
+#metrics small{color:var(--muted);font-size:12px}
+#metrics b{font:600 clamp(16px,1.85vw,23px)/1.5 var(--mono);letter-spacing:-.03em}
+#metrics span{color:var(--muted);font-size:12px}
+#eps,#sigma{color:var(--mint)}
+#review,#details{margin-top:var(--gap)}
+#notice{margin-top:12px;font-size:13px}
+#graph{height:clamp(240px,25vw,336px);margin:10px 0;touch-action:pan-y;cursor:crosshair}
+#chart .row{gap:8px}
+#chart .note{font-size:12px}
+#frequency{flex:1;min-width:100px}
+#freq{min-width:94px;text-align:right}
+.key{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:9px;color:var(--muted);font-size:13px}
+.key .shade{background:#382c29;color:#ffc39c;padding:1px 6px;border-radius:4px}
+#review table{margin:12px 0}
+#details summary{cursor:pointer;font-size:15px}
+#details p{margin-top:10px}
+#review .table-wrap{margin:0 -6px}
+#review td,#review th{padding:10px 6px}
+@media(max-width:960px){
+ #bench{grid-template-columns:minmax(0,1fr)}
+ #source{grid-template-columns:repeat(3,minmax(0,1fr));align-items:end}
+ #source h2,#source .note,#source .actions{grid-column:1/-1}
+ #source h2{font-size:16px}
+}
+@media(max-width:620px){
+ #source{grid-template-columns:1fr 1fr;gap:10px}
+ #source .source-info,#source label:first-of-type{grid-column:1/-1}
+ #source label{min-width:0}
+ #source select,#depth{font-size:13px}
+ #metrics{grid-template-columns:1fr 1fr;gap:10px}
+ #metrics b{font-size:19px}
+ #chart .key{gap:8px;font-size:12px}
+ #chart,#source{padding:13px}
+ #chart h2{font-size:16px}
+ #drop{font-size:12px;padding:8px 2px}
+ #drop small{display:none}
+}
+</style>
+</head>
+<body>
+<header class="topbar"><div class="shell">
+  <a class="brand" href="index.html">FieldLab <small>v0.9</small></a>
+  <nav class="tabs" aria-label="实验室导航">
+    <a href="index.html">场仿真</a><a href="slab.html">扫频实验</a><a href="fit.html" aria-current="page">参数反演</a>
+    <a href="modes.html">波导与谐振腔</a><a href="loss.html">材料损耗</a><a href="analysis.html">数据分析</a>
+  </nav>
+</div></header>
+<main class="shell">
+  <div class="page-head">
+    <div><h1>材料参数反演</h1><p>由板厚和复数 S 参数估计介电常数与电导率。</p></div>
+    <div class="actions"><a href="slab.html" class="btn" id="forward">查看原始扫频</a><button id="export" class="primary" disabled>导出拟合 CSV</button></div>
+  </div>
+  <div id="bench">
+    <aside class="panel pad" id="source">
+      <h2>输入数据</h2>
+      <label>频谱来源<select id="preset">
+        <option>有损板 · 20 mm</option><option>无损板 · 10 mm</option><option>高介电常数板 · 15 mm</option>
+      </select></label>
+      <p class="source-info" id="info"></p>
+      <button id="drop">选择或拖入扫频 CSV<small class="muted">本地读取 · 最大 1 MiB</small></button>
+      <input hidden id="file" type="file" accept=".csv,text/csv">
+      <label>已知板厚 (mm)<input type="number" id="depth" min="5" max="30" step="any" required inputmode="decimal"></label>
+      <label>拟合频段<select id="band"><option value="low">低频侧 70%</option><option value="high">高频侧 70%</option><option value="all">全部频点</option></select></label>
+      <label>附加噪声标准差<select id="noise"><option value="0">无</option><option>0.002</option><option>0.01</option><option>0.03</option></select></label>
+      <div class="actions"><button id="reset">恢复示例</button><button id="run">重新拟合</button></div>
+      <p class="note" id="help">板厚范围 5–30 mm。调整板厚可检查测量误差对结果的影响。</p>
+    </aside>
+    <article class="panel pad" id="chart">
+      <div id="metrics">
+        <div><small>相对介电常数 εᵣ</small><b id="eps">—</b><span id="ref-e"></span></div>
+        <div><small>电导率 σ (S/m)</small><b id="sigma">—</b><span id="ref-s"></span></div>
+        <div><small>拟合 RMSE</small><b id="train">—</b><span id="train-n"></span></div>
+        <div><small>验证 RMSE</small><b id="valid">—</b><span id="valid-n"></span></div>
+      </div>
+      <div class="row">
+        <h2>频谱对照</h2>
+        <select id="view" aria-label="对照分量"><option value="t">透射 S₂₁</option><option value="r">反射 S₁₁</option><option value="err">绝对残差</option></select>
+      </div>
+      <div class="key">
+        <span class="accent" id="one">━ 实部</span><span id="two" style="color:#9fb6ff">━ 虚部</span><span id="legend">○ 输入　实线为拟合</span><span class="shade" id="hold">验证频段</span>
+      </div>
+      <canvas id="graph" role="img" aria-label="复数频谱与拟合曲线，使用频率滑块逐点查看数据"></canvas>
+      <div class="row">
+        <label for="frequency">频率</label><input type="range" id="frequency" min="0" max="200" value="80" disabled><output id="freq" for="frequency">—</output>
+      </div>
+      <p role="status" id="notice"></p>
+    </article>
+  </div>
+  <article class="panel pad" id="review">
+    <div class="row"><h2 id="point">频点读数</h2><span class="muted" id="subset"></span></div>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="频点读数表">
+      <table><thead><tr><th>分量</th><th>输入实部</th><th>输入虚部</th><th>拟合实部</th><th>拟合虚部</th><th>绝对残差</th></tr></thead><tbody id="values"></tbody></table>
+    </div>
+    <p class="note">每个频点的绝对残差为复数差的模。RMSE 对两路 S 参数的残差平方取平均后开方。</p>
+  </article>
+  <details id="details" class="panel pad">
+    <summary>数据格式与模型假设</summary>
+    <p>从<a href="slab.html">扫频实验</a>导出 CSV，或提供以下五列。频率须在 2–12 GHz 内严格递增，至少覆盖 1 GHz。可选列 <code>thickness_mm</code> 会填入板厚。文件中其余列均不参与反演。</p>
+    <pre>frequency_GHz,s11_re,s11_im,s21_re,s21_im</pre>
+    <p>仅支持平面波正入射、两侧为真空的均匀非磁性介质板。采用 exp(+iωt) 约定，参考面位于两个端面。输入应为线性复数，透射相位包含板内延迟。未校准的仪器数据需要先移动参考面并转换单位。</p>
+    <p>搜索范围为 1 ≤ εᵣ ≤ 9、0 ≤ σ ≤ 1 S/m，两者均视为常数。先做粗网格搜索，再从四组不同初值做有界阻尼最小二乘。验证频点不参与参数搜索。固定种子的高斯噪声分别加到实部和虚部，标准差为绝对值。</p>
+    <p>已知厚度有误、信号过弱或材料存在色散时，估计值可能偏离真实值。低残差不能保证解唯一。</p>
+  </details>
+</main>
+<script src="slab.js"></script>
+<script src="fit.js"></script>
+<script>
+'use strict'
+const $=id=>document.getElementById(id)
+const graph=$('graph'),ctx=graph.getContext('2d'),cursor=$('frequency')
+const presets=[
+  {eps:4,sigma:.2,d:20,dx:.25},
+  {eps:2.25,sigma:0,d:10,dx:.25},
+  {eps:6.25,sigma:.05,d:15,dx:.25}
+]
+let source,result,worker,version=0,selection=0,fileIndex=-1
+const compact=n=>n<.0001?n.toExponential(2):n.toFixed(6)
+function status(text,bad=false){
+  $('notice').textContent=text
+  $('notice').classList.toggle('bad',bad)
+}
+function clear(){
+  version++
+  worker?.terminate()
+  worker=null
+  result=null
+  $('export').disabled=cursor.disabled=true
+  for(const id of ['eps','sigma','train','valid','freq'])$(id).textContent='—'
+  for(const id of ['ref-e','ref-s','train-n','valid-n','subset','values'])$(id).replaceChildren()
+  $('point').textContent='频点读数'
+  draw()
+}
+function loadPreset(){
+  selection++
+  if(fileIndex>=0){$('preset').remove(fileIndex);fileIndex=-1}
+  $('help').textContent='板厚范围 5–30 mm。调整板厚可检查测量误差对结果的影响。'
+  const config=presets[$('preset').selectedIndex]
+  source={config}
+  $('depth').value=config.d
+  $('info').textContent='FDTD · 201 点 · Δx '+config.dx+' mm'
+  $('forward').hidden=false
+  $('forward').href='slab.html?'+new URLSearchParams(config)
+  $('noise').value='0'
+  $('band').value='low'
+  cursor.max=200
+  cursor.value=80
+  solve()
+}
+async function loadFile(file){
+  if(!file)return
+  const id=++selection
+  clear()
+  source=null
+  $('forward').hidden=true
+  $('depth').value=''
+  $('help').textContent='数据仅在浏览器内处理。无板厚列时，请手动输入板厚。'
+  $('info').textContent=file.name
+  if(fileIndex>=0)$('preset').remove(fileIndex)
+  fileIndex=$('preset').length
+  $('preset').add(new Option('导入的 CSV'))
+  $('preset').selectedIndex=fileIndex
+  status('正在读取文件…')
+  try{
+    if(file.size>Inversion.limit)throw Error('文件超过 1 MiB。')
+    const text=await file.text()
+    if(id!==selection)return
+    const {rows,d}=Inversion.parse(text)
+    source={rows}
+    $('info').textContent=file.name+' · '+rows.length+' 点'
+    $('depth').value=d??''
+    $('noise').value='0'
+    $('band').value='low'
+    cursor.max=rows.length-1
+    cursor.value=Math.floor(rows.length/2)
+    if(!d){status('文件没有板厚列，请输入已知板厚（mm）。',true);$('depth').focus();return}
+    solve()
+  }catch(e){if(id===selection)status(e.message,true)}
+}
+function solve(){
+  if(!source)return
+  clear()
+  const id=version
+  const d=$('depth').valueAsNumber
+  if(!Number.isFinite(d)||d<5||d>30){status('请输入 5 到 30 mm 之间的板厚。',true);return}
+  const task={source,d,band:$('band').value,sd:Number($('noise').value)}
+  status('正在拟合频谱…')
+  const finish=data=>{
+    if(id!==version)return
+    worker?.terminate()
+    worker=null
+    result=data
+    cursor.max=data.points.length-1
+    cursor.disabled=$('export').disabled=false
+    $('eps').textContent=data.eps.toFixed(5)
+    $('sigma').textContent=data.sigma.toFixed(5)
+    $('ref-e').textContent=source.config?'设定 '+source.config.eps:'范围 1–9'
+    $('ref-s').textContent=source.config?'设定 '+source.config.sigma:'范围 0–1'
+    $('train').textContent=compact(data.rmse)
+    $('valid').textContent=data.k?compact(data.validation):'—'
+    $('train-n').textContent=data.n+' 个频点'
+    $('valid-n').textContent=data.k?data.k+' 个频点':'未留出频点'
+    const warnings=[]
+    if(source.config&&source.config.d!==d)warnings.push('原始板厚为 '+source.config.d+' mm，当前按 '+d+' mm 拟合。')
+    if(data.boundary)warnings.push('有参数达到搜索边界，请检查取值范围。')
+    if(!data.k)warnings.push('全部频点用于拟合，未作独立频段验证。')
+    const held=data.points.filter(q=>!q.train)
+    status(warnings.join(' ')||(held.length?'阴影区 '+held[0].f+'–'+held.at(-1).f+' GHz 仅用于验证。':''),!!warnings.length)
+    read()
+  }
+  const offline=()=>setTimeout(()=>{
+    if(id!==version)return
+    try{finish(Inversion.solve(task))}catch(e){status(e.message,true)}
+  },0)
+  if(location.protocol==='file:'||!window.Worker)return offline()
+  try{
+    worker=new Worker('fit.js')
+    worker.onmessage=e=>finish(e.data)
+    worker.onerror=e=>{
+      e.preventDefault()
+      if(id!==version)return
+      worker.terminate();worker=null;offline()
+    }
+    worker.postMessage(task)
+  }catch{offline()}
+}
+function draw(){
+  const w=graph.clientWidth,h=graph.clientHeight,s=devicePixelRatio||1
+  graph.width=Math.round(w*s);graph.height=Math.round(h*s)
+  ctx.scale(s,s)
+  const mode=$('view').value,residual=mode==='err'
+  $('one').textContent=residual?'━ S₁₁':'━ 实部'
+  $('two').textContent=residual?'━ S₂₁':'━ 虚部'
+  $('legend').hidden=residual
+  $('hold').hidden=!result?.k
+  if(!result)return
+  const rows=result.points,lo=rows[0].f,hi=rows.at(-1).f
+  const left=56,right=w-16,bottom=h-30,top=14
+  const get=(q,k,obs=false)=>residual?(k?q.errT:q.errR):q[obs?mode:mode==='r'?'predR':'predT'][k]
+  let max=residual?1e-9:0.05
+  for(const q of rows)for(let k=0;k<2;k++)max=Math.max(max,Math.abs(get(q,k)),Math.abs(get(q,k,true)))
+  const unit=10**Math.floor(Math.log10(max))
+  max=Math.ceil(max/unit*2)/2*unit
+  const min=residual?0:-max
+  const x=f=>left+(right-left)*(f-lo)/(hi-lo)
+  const y=v=>bottom-(bottom-top)*(v-min)/(max-min)
+  function line(x0,y0,x1,y1,color){
+    ctx.strokeStyle=color;ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x0,y0);ctx.lineTo(x1,y1);ctx.stroke()
+  }
+  if(result.k){
+    const split=result.band==='low'?result.n:result.k
+    const cut=x((rows[split-1].f+rows[split].f)/2)
+    ctx.fillStyle='#382c29'
+    ctx.fillRect(result.band==='low'?cut:left,top,result.band==='low'?right-cut:cut-left,bottom-top)
+  }
+  ctx.font='11px ui-monospace,monospace'
+  ctx.textAlign='right';ctx.fillStyle='#b3c4d7'
+  for(let i=0;i<=4;i++){
+    const v=min+(max-min)*i/4
+    line(left,y(v),right,y(v),i===2?'#506479':'#344254')
+    ctx.fillText(v===0?'0':Number(v.toPrecision(3)).toString().length>7?v.toExponential(1):Number(v.toPrecision(3)),left-7,y(v)+4)
+  }
+  ctx.textAlign='center'
+  const count=w<480?4:8
+  for(let i=0;i<=count;i++){
+    const f=lo+(hi-lo)*i/count
+    line(x(f),top,x(f),bottom,'#344254')
+    ctx.fillText(Number(f.toFixed(2)),x(f),bottom+20)
+  }
+  const point=rows[cursor.value]
+  line(x(point.f),top,x(point.f),bottom,'#cfdbea')
+  for(let k=0;k<2;k++){
+    const color=k?'#9fb6ff':'#68e0ce'
+    ctx.strokeStyle=color;ctx.lineWidth=1.9;ctx.beginPath()
+    for(const q of rows)ctx.lineTo(x(q.f),y(get(q,k)))
+    ctx.stroke()
+    function dot(q,r,fill){
+      ctx.beginPath();ctx.arc(x(q.f),y(get(q,k,true)),r,0,2*Math.PI)
+      ctx.fillStyle=fill;ctx.fill();ctx.stroke()
+    }
+    ctx.lineWidth=1.3
+    if(!residual)for(let j=0;j<rows.length;j+=Math.ceil(rows.length/(w<480?22:41)))dot(rows[j],2.7,'#111c2a')
+    dot(point,4,color)
+  }
+}
+function read(){
+  if(!result)return
+  const q=result.points[cursor.value]
+  $('freq').textContent=Number(q.f.toFixed(5))+' GHz'
+  $('point').textContent='频点读数　'+$('freq').textContent
+  $('subset').textContent=q.train?'参与拟合':'仅验证'
+  $('values').replaceChildren()
+  for(const [label,input,pred,error] of [['S₁₁',q.r,q.predR,q.errR],['S₂₁',q.t,q.predT,q.errT]]){
+    const row=$('values').insertRow()
+    for(const v of [label,...[...input,...pred].map(x=>x.toFixed(6)),compact(error)])row.insertCell().textContent=v
+  }
+  draw()
+}
+function select(e){
+  if(!result)return
+  const rows=result.points,rect=graph.getBoundingClientRect()
+  const f=rows[0].f+(rows.at(-1).f-rows[0].f)*(e.clientX-rect.left-56)/(rect.width-72)
+  let i=0
+  while(i+1<rows.length&&Math.abs(rows[i+1].f-f)<Math.abs(rows[i].f-f))i++
+  cursor.value=i;read()
+}
+graph.onpointerdown=e=>{graph.setPointerCapture(e.pointerId);select(e)}
+graph.onpointermove=e=>{if(graph.hasPointerCapture(e.pointerId))select(e)}
+cursor.oninput=read
+new ResizeObserver(draw).observe(graph)
+$('view').onchange=draw
+$('preset').onchange=loadPreset
+$('reset').onclick=()=>{$('view').value='t';$('preset').selectedIndex=0;loadPreset()}
+$('run').onclick=$('depth').oninput=$('band').onchange=$('noise').onchange=solve
+$('drop').onclick=()=>$('file').click()
+$('file').onchange=e=>{loadFile(e.target.files[0]);e.target.value=''}
+$('drop').ondragover=e=>{e.preventDefault();$('drop').classList.add('over')}
+$('drop').ondragleave=()=>$('drop').classList.remove('over')
+$('drop').ondrop=e=>{e.preventDefault();$('drop').classList.remove('over');loadFile(e.dataTransfer.files[0])}
+$('export').onclick=()=>{
+  if(!result)return
+  const link=document.createElement('a')
+  link.download='fieldlab-fit-'+result.d+'mm-'+result.band+'.csv'
+  link.href=URL.createObjectURL(new Blob([Inversion.csv(result)],{type:'text/csv'}))
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+}
+const params=new URLSearchParams(location.search)
+let badLink=false
+if(params.size){
+  const config={...Slab.defaults}
+  for(const k of Object.keys(config))if(params.has(k))config[k]=Number(params.get(k))
+  try{
+    Slab.check(config)
+    presets.push(config)
+    $('preset').add(new Option('来自扫频实验 · '+config.d+' mm'))
+    $('preset').selectedIndex=presets.length-1
+  }catch{badLink=true}
+}
+loadPreset()
+if(badLink)$('help').textContent='链接参数超出扫频范围，已加载默认示例。'
+</script>
+</body>
+</html>
