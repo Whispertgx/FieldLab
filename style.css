@@ -109,7 +109,7 @@ tr:last-child td { border: 0 }
 .symbols span { gap: 5px }
 .symbols .icon { color: #dbe6f4; width: 15px; height: 15px }
 #guide { padding: 11px var(--pad); background: #0e1926; border-top: 1px solid var(--line); font-size: 13px }
-#guide::before { content: "观察"; font-weight: 600; color: var(--mint); margin-right: 10px }
+
 .controls { padding: 0 var(--pad) }
 .control-group { display: grid; gap: 13px; padding: 18px 0 }
 .control-group + .control-group { border-top: 1px solid var(--line) }
@@ -193,4 +193,17 @@ tr:last-child td { border: 0 }
   .tools-note { min-height: 0 }
   button,.btn,select { font-size: 13px; padding-inline: 11px }
   th,td { padding: 10px 6px; font-size: 12px }
+}
+
+/* Material diagnostics */
+#layer-mode{font-size:14px;padding:5px 8px;min-height:34px}
+.flow{display:flex;align-items:center;gap:5px;font-size:13px;cursor:pointer}
+.flow input{accent-color:var(--mint)}
+.layer-1 i{background:linear-gradient(90deg,#081323,#68e0ce)}
+.layer-2 i{background:linear-gradient(90deg,#081323,#ffad65)}
+.readings{font:12px/1.8 var(--mono);color:var(--muted);padding:10px var(--pad);border-top:1px solid var(--line);overflow-wrap:anywhere}
+@media(max-width:420px){
+  .tabs a{font-size:12px}
+  .tabs{gap:5px}
+  #layer-mode{font-size:12px}
 }
