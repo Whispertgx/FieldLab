@@ -2,18 +2,18 @@
 
 <p align="center">
   <a href="https://github.com/Whispertgx/FieldLab/actions/workflows/test.yml"><img alt="Physics tests" src="https://github.com/Whispertgx/FieldLab/actions/workflows/test.yml/badge.svg?branch=main"></a>
-  &nbsp; <strong>v0.7</strong> &nbsp; · &nbsp; JavaScript &nbsp; + &nbsp; Python &nbsp; · &nbsp; NumPy / SciPy / Matplotlib
+  &nbsp; <strong>v0.8</strong> &nbsp; · &nbsp; JavaScript &nbsp; + &nbsp; Python &nbsp; · &nbsp; NumPy / SciPy / Matplotlib
 </p>
 
 # FieldLab · 二维电磁波实验室
 
-**[打开在线实验室 ↗](https://whispertgx.github.io/FieldLab/)**　·　[下载离线版](https://github.com/Whispertgx/FieldLab/archive/refs/heads/main.zip)
+**[打开在线实验室 ↗](https://whispertgx.github.io/FieldLab/)**　·　[介质板扫频](https://whispertgx.github.io/FieldLab/slab.html)　·　[下载离线版](https://github.com/Whispertgx/FieldLab/archive/refs/heads/main.zip)
 
 FieldLab 用时域有限差分法（FDTD）求解二维 TMz 电磁场。用鼠标画出导体，移动探针观察波形，或者从平面波、波导和矩形腔算例开始，对照解析解检查数值误差。
 
 A browser-based TMz FDTD simulator with reproducible Python analysis. [Run online](https://whispertgx.github.io/FieldLab/) or open `index.html` offline.
 
-[快速体验](#快速体验)　·　[网格与性能](#网格与性能)　·　[材料损耗](#材料损耗)　·　[Python 分析](#python-分析)　·　[数值验证](#数值验证)　·　[求解器](solver.js)　·　[测试记录](https://github.com/Whispertgx/FieldLab/actions)
+[快速体验](#快速体验)　·　[透射峰](#介质板扫频)　·　[网格与性能](#网格与性能)　·　[材料损耗](#材料损耗)　·　[Python 分析](#python-分析)　·　[数值验证](#数值验证)　·　[求解器](solver.js)　·　[测试记录](https://github.com/Whispertgx/FieldLab/actions)
 
 ## 快速体验
 
@@ -22,9 +22,56 @@ A browser-based TMz FDTD simulator with reproducible Python analysis. [Run onlin
 | 页面 | 可以试试 | 输出 |
 | :--- | :--- | :--- |
 | **[场仿真](https://whispertgx.github.io/FieldLab/index.html)** | 切换电场、能量密度和焦耳热，叠加瞬时能流箭头。下方是正入射实验。 | 场图 PNG、界面波形和测速 CSV |
+| **[扫频实验](https://whispertgx.github.io/FieldLab/slab.html)** | 改变板厚、介电常数和电导率，点击透射峰读出幅度与相位。 | 复数 S₁₁、S₂₁ 和功率 CSV、可复现的实验链接 |
 | **[波导与谐振腔](https://whispertgx.github.io/FieldLab/modes.html)** | 切换二阶模式，观察中线零场。对比截止上下的传播，再查看四种矩形腔驻波。 | 探针振幅比、腔模波形 CSV |
 | **[材料损耗](https://whispertgx.github.io/FieldLab/loss.html)** | 改变频率、电导率和介电常数，用深度探针读取振幅和能流。 | 趋肤深度、功率平衡、剖面 CSV |
 | **[数据分析](https://whispertgx.github.io/FieldLab/analysis.html)** | 点击误差条查看数值。可直接浏览内置的 Python 结果，也可拖入自己生成的 JSON。 | Python、浏览器与理论值对照 |
+
+## 介质板扫频
+
+同一块板，为什么有些频率几乎能全部透过？波在两个界面间来回反射。无损时，如果板厚恰好是介质内半波长的整数倍，返回入射侧的各束波相互抵消。
+
+| 打开算例 | 在 2–12 GHz 内观察到的结果 |
+| :--- | :--- |
+| [20 mm 无损板](https://whispertgx.github.io/FieldLab/slab.html?d=20&f=3.75) | 透射峰在 3.75、7.50、11.25 GHz 附近 |
+| [厚度减半](https://whispertgx.github.io/FieldLab/slab.html?d=10&f=7.5) | 频带内只剩 7.50 GHz 附近的一个峰 |
+| [20 mm，电导率 0.2 S/m](https://whispertgx.github.io/FieldLab/slab.html?d=20&sigma=0.2&f=6) | 6 GHz 处反射 20.88%，透射 34.69%，吸收约 44.43% |
+
+以上算例均取 εᵣ = 4，网格步长 0.25 mm。无损板相邻透射峰间距为 c / (2d√εᵣ)，厚度 20 mm 时约为 3.747 GHz。页面每隔 50 MHz 取一个频点，点击峰值按钮会跳到对应的采样点。切换到「功率偏差」可观察高频端的数值误差。
+
+**复现实验**　点击「复制链接」保留材料、厚度、步长、频点和图表设置。也可以用 Node.js 22+ 在终端运行同一套[扫频代码](slab.js)。
+
+```sh
+node slab.js
+node slab.js 4 20 0.2 0.25 --csv > slab.csv
+```
+
+参数依次为 εᵣ、板厚（mm）、电导率（S/m）和步长（mm）。CSV 含全部 201 个频点，保留 S₁₁ 和 S₂₁ 的实部、虚部以及反射、透射、吸收功率占比，后缀 `_theory` 对应解析值。功率占比以 1 为满量程。这份 CSV 可直接用于绘图，现有 Python 报告脚本只读取腔模和单界面时序。
+
+<details>
+<summary><b>参考面、解析解和网格误差</b></summary>
+
+本实验取横向无限大的均匀非磁性板，两侧为真空，平面波正入射。按横向场不变的条件将 TMz 方程约化到一维。独立的 Yee 更新取 Courant 数 1，真空中波每步传播一格，边界用相邻点的延时值放行出射波。板面电场节点按半格真空、半格介质处理。该模型不包含场仿真页的点源和边缘绕射。
+
+分别在真空和有板的条件下发射 7 GHz Ricker 脉冲。两探针各距最近板面 5 mm，记录 8 ns，逐频点做离散傅里叶投影。左侧总场减去真空参考得到反射场，右侧总场为透射场。两者均除以左侧入射场，扣除两段真空路径的相位。S₂₁ 保留板内的传播相位。50 MHz 是取样间隔，有限时间窗仍会截断晚到回波。
+
+取时间约定 exp(+iωt)，折射率 n = √(εᵣ − iσ/(ωε₀))，取虚部非正的根。令 ρ = (1−n)/(1+n)，p = exp(−iωnd/c)。叠加内部多次反射得到
+
+- S₁₁ = ρ(1−p²)/(1−ρ²p²)
+- S₂₁ = (1−ρ²)p/(1−ρ²p²)
+- R = |S₁₁|²，T = |S₂₁|²，A = 1−R−T
+
+默认无损板在 6 GHz 处的仿真透射率为 66.36601%，解析值为 66.32927%。下表取同一块板全部 201 个频点中最大的透射率绝对偏差。
+
+| 步长 (mm) | 板内格数 | 最大偏差（百分点） |
+| ---: | ---: | ---: |
+| 0.5 | 40 | 0.7041 |
+| 0.25 | 80 | 0.1761 |
+| 0.125 | 160 | 0.0440 |
+
+高介电常数和厚板会放大相位误差。εᵣ = 9、板厚 30 mm、无损、步长 0.5 mm 时，最大偏差约 8.69 个百分点。[自动测试](tests/slab.test.js) 同时检查真空相位、半波长透射、复数系数收敛、有损板和 CSV 输出。
+
+</details>
 
 ## 网格与性能
 
