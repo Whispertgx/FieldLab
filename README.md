@@ -2,27 +2,58 @@
 
 <p align="center">
   <a href="https://github.com/Whispertgx/FieldLab/actions/workflows/test.yml"><img alt="Physics tests" src="https://github.com/Whispertgx/FieldLab/actions/workflows/test.yml/badge.svg?branch=main"></a>
-  &nbsp; <strong>v0.6</strong> &nbsp; · &nbsp; JavaScript &nbsp; + &nbsp; Python &nbsp; · &nbsp; NumPy / SciPy / Matplotlib
+  &nbsp; <strong>v0.7</strong> &nbsp; · &nbsp; JavaScript &nbsp; + &nbsp; Python &nbsp; · &nbsp; NumPy / SciPy / Matplotlib
 </p>
 
 # FieldLab · 二维电磁波实验室
 
+**[打开在线实验室 ↗](https://whispertgx.github.io/FieldLab/)**　·　[下载离线版](https://github.com/Whispertgx/FieldLab/archive/refs/heads/main.zip)
+
 FieldLab 用时域有限差分法（FDTD）求解二维 TMz 电磁场。用鼠标画出导体，移动探针观察波形，或者从平面波、波导和矩形腔算例开始，对照解析解检查数值误差。
 
-A browser-based TMz FDTD simulator with reproducible Python analysis. [Download the ZIP](https://github.com/Whispertgx/FieldLab/archive/refs/heads/main.zip), extract it and open `index.html`. The interactive experiments work offline.
+A browser-based TMz FDTD simulator with reproducible Python analysis. [Run online](https://whispertgx.github.io/FieldLab/) or open `index.html` offline.
 
-[快速体验](#快速体验)　·　[材料损耗](#材料损耗)　·　[Python 分析](#python-分析)　·　[数值验证](#数值验证)　·　[求解器](solver.js)　·　[测试记录](https://github.com/Whispertgx/FieldLab/actions)
+[快速体验](#快速体验)　·　[网格与性能](#网格与性能)　·　[材料损耗](#材料损耗)　·　[Python 分析](#python-分析)　·　[数值验证](#数值验证)　·　[求解器](solver.js)　·　[测试记录](https://github.com/Whispertgx/FieldLab/actions)
 
 ## 快速体验
 
-[下载项目](https://github.com/Whispertgx/FieldLab/archive/refs/heads/main.zip) 并解压，双击 `index.html`。浏览器端不需要安装依赖或启动服务器。
+打开场仿真，选「介质板」，保持真空波长 32 mm。板内波峰间距约为板外的一半。把网格步长从 2 mm 改成 0.5 mm，看看同一段波形占了多少格。
 
 | 页面 | 可以试试 | 输出 |
 | :--- | :--- | :--- |
-| **场仿真** · `index.html` | 切换电场、能量密度和焦耳热，叠加瞬时能流箭头。下方是正入射实验。 | 场图 PNG、界面波形 CSV |
-| **波导与谐振腔** · `modes.html` | 切换二阶模式，观察中线零场。对比截止上下的传播，再查看四种矩形腔驻波。 | 探针振幅比、腔模波形 CSV |
-| **材料损耗** · `loss.html` | 改变频率、电导率和介电常数，用深度探针读取振幅和能流。 | 趋肤深度、功率平衡、剖面 CSV |
-| **数据分析** · `analysis.html` | 点击误差条查看数值。可直接浏览内置的 Python 结果，也可拖入自己生成的 JSON。 | Python、浏览器与理论值对照 |
+| **[场仿真](https://whispertgx.github.io/FieldLab/index.html)** | 切换电场、能量密度和焦耳热，叠加瞬时能流箭头。下方是正入射实验。 | 场图 PNG、界面波形和测速 CSV |
+| **[波导与谐振腔](https://whispertgx.github.io/FieldLab/modes.html)** | 切换二阶模式，观察中线零场。对比截止上下的传播，再查看四种矩形腔驻波。 | 探针振幅比、腔模波形 CSV |
+| **[材料损耗](https://whispertgx.github.io/FieldLab/loss.html)** | 改变频率、电导率和介电常数，用深度探针读取振幅和能流。 | 趋肤深度、功率平衡、剖面 CSV |
+| **[数据分析](https://whispertgx.github.io/FieldLab/analysis.html)** | 点击误差条查看数值。可直接浏览内置的 Python 结果，也可拖入自己生成的 JSON。 | Python、浏览器与理论值对照 |
+
+## 网格与性能
+
+场图固定为 320 × 200 mm。切换网格或边界会从零场开始，保留波源、探针和手绘导体。导体按 1 mm 保存，再采样到当前网格。粗网格可能漏掉窄缝或细线。PML 位于画布外侧，每边厚 16 mm。
+
+| 步长 | 可见网格 | 每步时间 | PML 层数 | 板内每波长格数¹ |
+| ---: | ---: | ---: | ---: | ---: |
+| 2 mm | 160 × 100 | 4.536 ps | 8 | 8 |
+| 1 mm | 320 × 200 | 2.268 ps | 16 | 16 |
+| 0.5 mm | 640 × 400 | 1.134 ps | 32 | 32 |
+
+¹ 取真空波长 32 mm、无损介质 εᵣ = 4。页面按 λ₀ / (√εᵣ Δx) 估算，低于 10 格时会提示加密。有损材料的实际波长还受电导率影响。
+
+在线版把时间推进和场图像素计算交给 Web Worker，主线程处理鼠标操作、绘图和读数。离线版解压后双击 `index.html`，由主线程运行同一套[计算代码](engine.js)。也可以在项目根目录运行 `python3 -m http.server 8000 --bind 127.0.0.1`，打开 <http://127.0.0.1:8000/> 使用 Worker。
+
+### 推进 1 ns 要多久？
+
+打开[性能测试](https://whispertgx.github.io/FieldLab/#performance)，点击「开始测试」。场图会暂停，测完可手动继续。测试使用独立的单缝场景，真空波长 32 mm。下表为 Apple M4 上一次浏览器 Worker 实测。不同设备和浏览器的耗时会有差异。
+
+| 可见网格 | 边界 | ms / 步 | 百万格 / s | 推进 1 ns 估时 (ms) |
+| ---: | :--- | ---: | ---: | ---: |
+| 160 × 100 | Mur | 0.083 | 192.0 | 18.4 |
+| 160 × 100 | PML | 0.142 | 144.1 | 31.2 |
+| 320 × 200 | Mur | 0.258 | 247.7 | 113.9 |
+| 320 × 200 | PML | 0.580 | 140.8 | 255.7 |
+| 640 × 400 | Mur | 1.257 | 203.7 | 1108.1 |
+| 640 × 400 | PML | 2.932 | 111.4 | 2585.0 |
+
+步长减半，网格点数变成四倍，同样的物理时间还要多走一倍步数。每组先预热 24 步，再计时 5 轮，每轮 60 步，取每步耗时的中位数。吞吐量按含边界的总网格计算，计时不含绘图和线程通信。CSV 保留五轮数据。在终端运行 `node engine.js`，或用 `node engine.js --json > benchmark.json` 保存本机结果。
 
 ## 材料损耗
 
@@ -163,7 +194,7 @@ node experiments/fresnel.js 4 --csv > probes.csv
 
 ### 数值模型
 
-[solver.js](solver.js) 在正方形 Yee 网格上交错更新 Ez、Hx、Hy。磁场乘以真空波阻抗归一化，材料为非磁性，默认电导率为零。时间步长由 S = cΔt/Δx = 0.68 确定。画布使用渐入的正弦点激励，理想导体内强制 Ez 为零。默认在画布外增加 16 格分裂场 PML，也可切换到一阶 Mur（角点固定为零）。斜入射仍有反射，挡板两端留有三格真空间隙。当前适合定性演示，不提供标定场强或三维天线预测。
+[solver.js](solver.js) 在正方形 Yee 网格上交错更新 Ez、Hx、Hy。磁场乘以真空波阻抗归一化，材料为非磁性，默认电导率为零。时间步长由 S = cΔt/Δx = 0.68 确定。画布使用渐入的正弦点激励，理想导体内强制 Ez 为零。默认在画布外增加 16 mm 分裂场 PML，也可切换到一阶 Mur（角点固定为零）。斜入射仍有反射，挡板两端各预留约 3 mm 真空间隙。当前适合定性演示，不提供标定场强或三维天线预测。
 
 ### 复现
 
@@ -200,6 +231,6 @@ node --test
 python -m unittest discover -s tests -p "test_*.py" -v
 ```
 
-[JavaScript 测试](tests) 验证稳定性约束、屏蔽、传播速度、边界和模式。[Python 测试](tests/test_analysis.py) 额外使用离散色散关系、人工失谐的探针信号以及两种实现的复相量对照，检查从数据生成到报告导出的全过程。
+[JavaScript 测试](tests) 验证稳定性约束、屏蔽、传播速度、边界、模式、网格切换和 Worker 结果一致性。[Python 测试](tests/test_analysis.py) 额外使用离散色散关系、人工失谐的探针信号以及两种实现的复相量对照，检查从数据生成到报告导出的全过程。
 
 [场求解器](solver.js) · [交互控制](app.js) · [样例生成器](examples.js) · [Python 分析](analysis.py) · [报告页面](analysis.html) · [自动检查](.github/workflows/test.yml)
