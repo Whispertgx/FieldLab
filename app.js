@@ -13,6 +13,7 @@ function background(){
   try{return new Worker('engine.js')}catch{return null}
 }
 let worker=background(),local=null,busy=false,generation=0,dirty=true
+let latestFrame=null,replayPlan=null
 let rebuild=true,moveProbe=false,pending=420,previous=0
 
 // Allow one frame in flight. Geometry edits invalidate old pixels, even
@@ -23,7 +24,7 @@ function restart(){
   moveProbe=false
   pending=0
   dirty=true
-  $('#snapshot').disabled=true
+  frameReady(false)
   describe()
 }
 function describe(){
@@ -37,6 +38,7 @@ function describe(){
   $('#engine').textContent=worker?'Web Worker':'主线程'
   $('#grid-info').textContent=(320/dx)+' × '+(200/dx)+' 格　·　Δx '+dx+' mm　·　Δt '+(.68*dx/299.792458*1000).toFixed(3)+' ps'
   $('#guide').textContent=guides[scene]
+  showPositions()
   $('#resolution').textContent='每波长约 '+Number(n.toFixed(1))+' 格'+(n<10?'，建议加密网格':'')
   $('#resolution').classList.toggle('warning',n<10)
   const mode=$('#layer-mode').selectedIndex
@@ -54,8 +56,10 @@ function sendFrame(steps){
   const deliver=frame=>{
     busy=false
     if(version!==generation)return
+    latestFrame=frame
     draw(frame,job.view)
-    $('#snapshot').disabled=false
+    if(replayPlan)continueReplay(frame)
+    else frameReady(true)
   }
   if(worker){
     busy=true
@@ -66,7 +70,8 @@ function sendFrame(steps){
       worker=null
       busy=false
       restart()
-      pending=steps
+      if(replayPlan)beginReplay(replayPlan)
+      else pending=steps
       $('#engine').textContent='主线程 · 后台计算不可用'
     }
     worker.postMessage(job)
@@ -129,7 +134,17 @@ function draw({pixels,w,h,flow,n,dt,trace,value,reading},view){
     ctx.strokeStyle='#071121';ctx.lineWidth=5;ctx.stroke();ctx.strokeStyle='white';ctx.lineWidth=2;ctx.stroke()
   }
   const {energy,sx,sy,heat}=reading
-  $('#probe-values').textContent='探针 · 相对量　u '+(energy/Field.eps0).toExponential(2)+'　Sx '+(sx*Field.impedance).toExponential(2)+'　Sy '+(sy*Field.impedance).toExponential(2)+'　焦耳热功率密度 '+heat.toExponential(2)
+  const fields=[['能量 u',energy/Field.eps0],['能流 Sx',sx*Field.impedance],['能流 Sy',sy*Field.impedance],['热损耗 σE²',heat]]
+  const values=$('#probe-values')
+  if(!values.children.length){
+    values.setAttribute('aria-label','探针读数（相对量）')
+    for(const [label] of fields){
+      const item=document.createElement('span')
+      item.append(label,document.createElement('b'))
+      values.append(item)
+    }
+  }
+  fields.forEach(([,v],i)=>values.children[i].lastChild.textContent=v.toExponential(2))
   $('#time').textContent=n+' 步  /  '+(Math.max(0,n-(view ? .5 : 0))*dt).toFixed(3)+' ns'
   $('#read').textContent=value.toFixed(4)
   g.clearRect(0,0,460,150);g.fillStyle='#2c3d52';g.fillRect(0,75,460,1)
@@ -145,7 +160,7 @@ $('#scene').onchange=$('#reset').onclick=()=>{
   restart()
 }
 $('#mesh').onchange=$('#boundary').onchange=$('#sigma').onchange=$('#lambda').oninput=restart
-$('#vectors').onchange=$('#layer-mode').onchange=()=>{describe();dirty=true;generation++;$('#snapshot').disabled=true}
+$('#vectors').onchange=$('#layer-mode').onchange=()=>{describe();dirty=true;generation++;frameReady(false)}
 document.querySelectorAll('.tools button').forEach((b,i)=>b.onclick=()=>{
   $('.tools .active').classList.remove('active');b.classList.add('active');tool=i
 })
@@ -158,7 +173,7 @@ function edit(ev){
   if(tool<2){
     if(mask[y*320+x]||mask[(y-y%2)*320+x-x%2]||same(tool?src:probe,x,y))return
     if(tool===0){layout.src=[x,y];restart()}
-    else {layout.probe=[x,y];moveProbe=dirty=true;generation++;$('#snapshot').disabled=true}
+    else {layout.probe=[x,y];showPositions();moveProbe=dirty=true;generation++;frameReady(false)}
   }else{
     const [u,v]=last||[x,y],steps=Math.max(1,Math.abs(x-u),Math.abs(y-v))
     for(let k=0;k<=steps;k++){
@@ -245,4 +260,136 @@ download.onclick=()=>{
   link.href=URL.createObjectURL(new Blob([lines.join('\n')+'\n'],{type:'text/csv'}))
   link.download='fieldlab-benchmark.csv';link.click()
   setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+}
+
+// A file describes the last displayed frame, never a request still in flight.
+function frameReady(ready){
+  $('#snapshot').disabled=!ready
+  if(!$('#files'))return
+  $('#files').disabled=!ready
+  $('#probe-csv').disabled=!ready||!latestFrame?.trace.length
+}
+function showPositions(){
+  if($('#positions'))$('#positions').textContent='源 ('+layout.src.join(', ')+')　探针 ('+layout.probe.join(', ')+') mm'
+}
+function projectDownload(name,type,text){
+  const link=document.createElement('a')
+  link.download=name
+  link.href=URL.createObjectURL(new Blob([text],{type}))
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),1000)
+}
+function replayLock(on){
+  for(const selector of ['.workbench','.page-head .actions','#performance'])$(selector).inert=on
+  $('#replay-bar').hidden=!on
+  $('#state').textContent=on?'回放中':'已暂停'
+}
+function beginReplay(plan){
+  if(bench.dataset.active)bench.click()
+  toggle(false);syncState()
+  const {scene,src,probe,mask,dx,pml,wavelength,sigma}=plan.config
+  layout={scene,src,probe,mask}
+  $('#scene').selectedIndex=scene
+  $('#mesh').selectedIndex=Engine.spacings.indexOf(dx)
+  $('#boundary').selectedIndex=pml?0:1
+  $('#lambda').value=wavelength
+  $('#sigma').selectedIndex=[0,.1,.5,1,2].indexOf(sigma)
+  $('#layer-mode').selectedIndex=plan.view
+  $('#vectors').checked=plan.arrows
+  $('.tools button').click()
+  updateSlabLink()
+  restart()
+  replayPlan={...plan,resetAt:plan.steps-plan.samples}
+  replayLock(true)
+  $('#meter').max=Math.max(1,plan.steps)
+  $('#meter').value=0
+  $('#step').value=plan.steps
+  $('#replay-text').textContent='从零场重算至第 '+plan.steps+' 步'
+  // First display the zero field. Each subsequent batch yields to input.
+}
+function continueReplay(frame){
+  const plan=replayPlan
+  $('#meter').value=frame.n
+  $('#replay-text').textContent='回放　'+frame.n+' / '+plan.steps+' 步'
+  if(plan.stopping){endReplay();return}
+  // A moved probe records only the steps after its last placement.
+  if(frame.n===plan.resetAt&&frame.n>0){
+    plan.resetAt=-1
+    moveProbe=dirty=true
+  }
+  const stop=plan.resetAt>frame.n?plan.resetAt:plan.steps
+  if(frame.n<stop){
+    pending=Math.min(stop-frame.n,Math.round((worker?64:24)*mm()))
+  }else if(!moveProbe)endReplay()
+}
+function endReplay(){
+  replayPlan=null
+  pending=0
+  replayLock(false)
+  frameReady(true)
+}
+function setupArchive(){
+  const dialog=$('#archive'),status=$('#file-status'),input=$('#input-lab')
+  const pause=()=>{toggle(false);syncState()}
+  const summarize=()=>{
+    $('#file-meta').textContent=$('#scene').value+' · '+displayed+' 步 · Δx '+mm()+' mm'
+    const long=displayed>LabFile.maxSteps
+    $('#save-lab').textContent=long?'保存零场配置':'保存 JSON'
+    status.textContent=long?'超过 20000 步，保存时将步数和探针记录归零。':'支持 0–20000 步，文件上限 1 MiB。'
+  }
+  $('#files').onclick=()=>{
+    pause()
+    summarize()
+    dialog.showModal()
+    // A final in-flight frame can arrive after pausing.
+    if(busy){
+      const refresh=()=>{
+        if(!dialog.open)return
+        if(busy)return requestAnimationFrame(refresh)
+        summarize()
+      }
+      requestAnimationFrame(refresh)
+    }
+  }
+  $('#close-files').onclick=()=>dialog.close()
+  $('#save-lab').onclick=()=>{
+    const n=displayed>LabFile.maxSteps?0:displayed
+    const text=LabFile.encode(options(),n,n?latestFrame.trace.length:0,$('#layer-mode').selectedIndex,$('#vectors').checked)
+    projectDownload('fieldlab-step-'+n+'.json','application/json',text+'\n')
+    status.textContent='已生成第 '+n+' 步的实验文件。'
+  }
+  $('#probe-csv').onclick=()=>projectDownload('probe-step-'+displayed+'.csv','text/csv',LabFile.csv(latestFrame,options()))
+  $('#seek').onsubmit=e=>{
+    e.preventDefault()
+    const steps=$('#step').valueAsNumber
+    if(!Number.isInteger(steps)||steps<0||steps>LabFile.maxSteps)return
+    beginReplay({config:options(),steps,samples:Math.min(240,steps),view:$('#layer-mode').selectedIndex,arrows:$('#vectors').checked})
+  }
+  $('#stop-replay').onclick=()=>{
+    if(!replayPlan)return
+    replayPlan.stopping=true
+    if(!busy&&!rebuild&&!moveProbe)endReplay()
+  }
+  let request=0
+  dialog.onclose=()=>{request++}
+  $('#open-lab').onclick=()=>input.click()
+  input.onchange=async()=>{
+    const file=input.files[0],id=++request
+    input.value=''
+    if(!file)return
+    try{
+      if(file.size>LabFile.limit)throw Error('实验文件上限为 1 MiB。')
+      const record=LabFile.decode(await file.text())
+      if(id!==request||!dialog.open)return
+      dialog.close()
+      beginReplay(record)
+    }catch(e){if(id===request)status.textContent=e.message}
+  }
+  function example(){
+    dialog.close()
+    beginReplay({config:{...Engine.preset(1),dx:1,wavelength:32,sigma:.5,pml:true},
+      steps:616,samples:240,view:0,arrows:false})
+  }
+  $('#sample').onclick=example
+  if(new URLSearchParams(location.search).get('example')==='double')example()
 }
