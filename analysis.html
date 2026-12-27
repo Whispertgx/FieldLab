@@ -43,14 +43,14 @@
 </head>
 <body>
 <header class="topbar"><div class="shell">
-<a class="brand" href="index.html">FieldLab <small>v0.9</small></a>
+<a class="brand" href="index.html">FieldLab <small>v1.0</small></a>
 <nav class="tabs" aria-label="实验导航"><a href="index.html">场仿真</a><a href="slab.html">扫频实验</a> <a href="fit.html">参数反演</a> <a href="modes.html">波导与谐振腔</a><a href="loss.html">材料损耗</a> <a href="analysis.html" aria-current="page">数据分析</a></nav>
 </div></header>
 <main class="shell" id="desk">
 <div class="page-head"><div>
-<div class="eyebrow">PYTHON / ANALYSIS</div>
+
 <h1>数据分析</h1>
-<p>用 Python 分析探针波形，与浏览器重新计算的结果对照。</p>
+<p>导入 Python 报告，或用内置样例比较两种测频方法。</p>
 </div>
 <div class="actions">
 <a class="btn" href="fit.html">扫频 CSV 反演</a>
@@ -96,6 +96,11 @@ python analysis.py samples/cavity.csv samples/fresnel.csv --out reports --svg</c
 </section>
 </div>
 </main>
+<footer class="shell lab-footer">
+  <span>FieldLab 1.0 · <a href="https://github.com/Whispertgx/FieldLab/releases/tag/v1.0.0">版本说明</a></span>
+  <a href="https://github.com/Whispertgx/FieldLab/blob/v1.0.0/TECHNICAL.md">技术手册</a>
+  <a href="https://github.com/Whispertgx/FieldLab">GitHub ↗</a>
+</footer>
 <script src="solver.js"></script>
 <script src="experiments/modes.js"></script>
 <script src="experiments/fresnel.js"></script>
