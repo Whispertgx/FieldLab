@@ -216,3 +216,47 @@ tr:last-child td { border: 0 }
   .tabs{height:auto;display:grid;grid-template-columns:repeat(3,1fr);gap:1px 8px;margin:6px 0}
   .tabs a{justify-content:center;min-height:33px}
 }
+
+/* FieldLab 1.0 */
+.lab-footer{display:flex;flex-wrap:wrap;align-items:center;gap:10px 22px;padding:18px 0 30px;border-top:1px solid var(--line);color:var(--muted);font-size:13px}
+.lab-footer span{margin-right:auto}
+.lab-footer a{color:var(--muted)}
+.lab-footer a:hover{color:var(--mint)}
+.field-sub{font-size:13px;font-variant-numeric:tabular-nums}
+#positions{white-space:nowrap}
+.readings{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;font:12px/1.5 system-ui,sans-serif;padding-block:13px}
+.readings span+span{border-left:1px solid var(--line);padding-left:14px}
+.readings b{display:block;color:var(--text);font:15px/1.6 var(--mono)}
+.field-actions{border-top:1px solid var(--line);padding:12px var(--pad)}
+.field-actions button,.field-actions input,#replay-bar button{font-size:13px;min-height:34px;padding:6px 10px}
+#seek{font-size:13px;color:var(--muted)}
+#step{background:var(--ink);color:var(--text);border-radius:7px;border:1px solid #35475c;width:87px;font-family:var(--mono)}
+#hint .actions{gap:18px;font-size:13px}
+#guide{line-height:1.6}
+#archive{color:var(--text);background:var(--panel);border:1px solid #35475c;border-radius:14px;width:min(450px,94%);padding:22px}
+#archive::backdrop{background:#030812bb}
+#archive p{margin-block:12px;font-size:13px}
+#archive #file-meta{color:var(--mint)}
+#archive .example{padding-top:16px;border-top:1px solid var(--line)}
+#archive .example p{margin:3px 0 0}
+#archive #file-status{color:var(--amber);min-height:24px}
+#replay-bar{background:#132937;border-radius:10px;padding:10px 16px;margin-bottom:14px;color:var(--mint)}
+#meter{flex:1;min-width:60px;accent-color:var(--mint)}
+@media(max-width:600px){
+  .field-sub{font-size:12px}
+  .page-head:has(#files) .actions{display:grid;width:100%;grid-template-columns:auto auto auto auto;gap:6px}
+  .page-head:has(#files) button{padding:7px;gap:4px;min-width:0}
+  .page-head:has(#files) svg{width:14px}
+  .readings{gap:6px;padding:10px}
+  .readings b{font-size:12px}
+  .readings span+span{padding-left:6px}
+  .field-actions{padding:10px}
+  #hint{gap:6px}
+  .lab-footer{font-size:12px;gap:10px}
+}
+@media(max-width:400px){
+  .readings{grid-template-columns:1fr 1fr}
+  .readings span:nth-child(3){border-left:0;padding:0}
+  .page-head:has(#files) svg{display:none}
+  #positions{display:block}
+}
