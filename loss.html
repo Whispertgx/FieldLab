@@ -37,7 +37,7 @@ details p{max-width:80ch;margin-top:10px}
 </head>
 <body>
 <header class="topbar"><div class="shell">
-<a class="brand" href="index.html">FieldLab <small>v0.9</small></a>
+<a class="brand" href="index.html">FieldLab <small>v1.0</small></a>
 <nav class="tabs" aria-label="实验室导航"><a href="index.html">场仿真</a><a href="slab.html">扫频实验</a> <a href="fit.html">参数反演</a> <a href="modes.html">波导与谐振腔</a><a href="loss.html" aria-current="page">材料损耗</a><a href="analysis.html">数据分析</a></nav>
 </div></header>
 <main class="shell">
@@ -91,6 +91,11 @@ details p{max-width:80ch;margin-top:10px}
 <p>先对齐电场和磁场的采样时间与位置，再计算 S = E × H、u = (εE² + μH²)/2 和 σE²，最后做周期平均。导出的剖面用 SI 单位，距离用 mm，可直接用表格软件读取。</p>
 </details>
 </main>
+<footer class="shell lab-footer">
+  <span>FieldLab 1.0 · <a href="https://github.com/Whispertgx/FieldLab/releases/tag/v1.0.0">版本说明</a></span>
+  <a href="https://github.com/Whispertgx/FieldLab/blob/v1.0.0/TECHNICAL.md">技术手册</a>
+  <a href="https://github.com/Whispertgx/FieldLab">GitHub ↗</a>
+</footer>
 <script src="solver.js"></script>
 <script src="experiments/loss.js"></script>
 <script>
